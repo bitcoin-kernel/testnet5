@@ -7,7 +7,8 @@
 // again every 10 minutes. Other people's servers are asked at most once per page load, and only for the
 // network height. Blocks are never fetched one by one. The network height comes from Nostr: the signed
 // NIP-333 headers event for tbtc5, checked in the tab (src/nip333.js). No Bitcoin server is asked at all.
-const ENGINE = 'https://cdn.jsdelivr.net/gh/bitcoin-desktop/schema@v0.0.27';
+// the same commit as in package-lock.json (test/browser-engine.test.js)
+const ENGINE = 'https://cdn.jsdelivr.net/gh/bitcoin-desktop/schema@688fc14b7cf62e977506538d194daa21f0df2a49';
 const { createKernel } = await import(`${ENGINE}/codec/kernel.js`);
 const { bip54 } = await import('./bip54.js');
 const { Chain } = await import('./chain.js');
