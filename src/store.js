@@ -39,6 +39,7 @@ export class BlockFile {
 
   // keep blocks 0..height
   truncate(height) {
+    if (height + 1 >= this.ends.length) return; // nothing above it here: after a failed write the file is behind the chain
     this.ends.length = Math.max(0, height + 1);
     ftruncateSync(this.fd, this.size);
   }

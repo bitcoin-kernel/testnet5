@@ -19,8 +19,18 @@ run('a failed write to disk leaves no gap', ours, async (n) => {
   const store = n.net.store, append = store.append.bind(store);
   store.append = () => { throw new Error('ENOSPC'); };
   await assert.rejects(n.from(peer('a', better.slice(0, 14))), /ENOSPC/);
+  assert.ok(n.net.peers.has('a')); // not the peer's fault
   store.append = append;
   await n.from(peer('b', better)); n.is(better);
+});
+
+run('a reorg right after a failed write leaves file and chain the same', ours, async (n) => {
+  const store = n.net.store, append = store.append.bind(store), a = mine(ours, 3, '53'), b = mine(a.slice(0, 14), 3, '54');
+  store.append = () => { throw new Error('ENOSPC'); };
+  await assert.rejects(n.from(peer('a', a.slice(0, 14))), /ENOSPC/);
+  await assert.rejects(n.from(peer('a', a)), /ENOSPC/);
+  store.append = append;
+  n.net.peers.clear(); await n.from(peer('b', b)); n.is(b);
 });
 
 // a real socket on this machine
@@ -47,6 +57,9 @@ const until = async (what) => { for (let i = 0; i < 200 && !what(); i++) await n
 test('a transaction message that does not decode drops the peer, not the process', () => over(
   (send) => { send('headers', { entries: [] }); send('tx', 'abcd'); },
   async (net, log) => { await net.start(); await until(() => net.peers.size === 0); assert.match(log.join(), /garbled tx/); }));
+test('garbage while we wait for headers ends the wait at once, and the long bar stands', () => over(
+  (send) => send('tx', 'abcd'),
+  async (net) => { const t = Date.now(); await net.start(); assert.ok(Date.now() - t < 5000); assert.ok(net.barred.get('127.0.0.1') > Date.now() + 500000); assert.equal(net.syncing, false); }));
 test('a message that claims to be huge drops the peer', () => over(
   (send, s) => { send('headers', { entries: [] }); const h = Buffer.from(k.p2p.encodeMessage('tx', 'abcd')); h.writeUInt32LE(0xfffffff0, 16); s.write(h); s.write(Buffer.alloc(6e6)); },
   async (net, log) => { await net.start(); await until(() => net.peers.size === 0); assert.match(log.join(), /too large/); }));

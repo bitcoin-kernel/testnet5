@@ -8,6 +8,7 @@ const MSG_TX = 1, MSG_BLOCK = 2, WITNESS = 0x40000000;
 const BAR_MS = 600000, REST_MS = 60000, MAX_MESSAGE = 4100000; // a full block is 4 MB
 const ZERO = '0'.repeat(64);
 const invalid = (message) => Object.assign(new Error(message), { invalid: true });
+const disk = (write) => { try { write(); } catch (e) { throw Object.assign(e, { disk: true }); } };
 const garbled = (m) => m.decoded === false || m.checksumOk === false || m.magicOk === false;
 
 export class Net {
@@ -134,7 +135,9 @@ export class Net {
       const peers = this.#order(first);
       if (!peers.length) throw new Error('no testnet5 peer reachable');
       for (const [n, peer] of peers.entries()) {
+        if (peer.closed && n < peers.length - 1) continue; // it left while we asked another
         try { await this.#syncFrom(peer); return; } catch (e) {
+          if (e.disk) throw e; // our trouble, not the peer's
           this.#drop(peer, e);
           if (n === peers.length - 1) throw e;
         }
@@ -166,7 +169,7 @@ export class Net {
       this.lastSync = { at: Date.now(), height: this.chain.height }; // for GET /status
     } finally {
       if (this.chain.tip !== tip) this.recheck(); // also when a later block failed: the chain moved
-      this.store?.sync();
+      disk(() => this.store?.sync());
     }
   }
 
@@ -203,7 +206,7 @@ export class Net {
     const { switched, connected, error } = this.chain.reorg(fork, blocks);
     if (!switched) throw invalid(`kept our chain, the branch from ${fork} failed: ${error?.message}`);
     this.log(`reorg: back to ${fork} (dropped ${dropped.length} block(s), connected ${connected})`);
-    this.store?.truncate(fork);
+    disk(() => this.store?.truncate(fork));
     this.#keep();
     // returned transactions go first: what is in the pool may spend them
     this.mempool = new Map([...dropped.flatMap((b) => b.transactions.slice(1).map((tx) => [this.k.codec.txid(tx), tx])), ...this.mempool]);
@@ -217,9 +220,9 @@ export class Net {
   // The block itself isn't remembered as bad: a peer can spoil a good block's witness without changing its hash.
   #drop(peer, e) {
     const ms = e.invalid ? BAR_MS : REST_MS;
-    this.barred.set(peer.host, Date.now() + ms);
+    this.barred.set(peer.host, Math.max(this.barred.get(peer.host) ?? 0, Date.now() + ms)); // never shortens a longer one
     if (this.peers.get(peer.host) === peer) this.peers.delete(peer.host);
-    peer.close();
+    if (peer.socket) peer.socket.destroy(e); else peer.close(); // destroy ends whatever is waiting for it at once
     this.log(`peer ${peer.host} dropped for ${ms / 60000} min: ${e.message}`);
   }
 
@@ -227,6 +230,6 @@ export class Net {
   // that failed (a full disk) is made good by the next one, and leaves no gap.
   #keep() {
     if (!this.store) return;
-    for (let h = this.store.ends.length; h <= this.chain.height; h++) this.store.append(Buffer.from(this.k.codec.encode('Block', this.chain.blocks[h])));
+    for (let h = this.store.ends.length; h <= this.chain.height; h++) disk(() => this.store.append(Buffer.from(this.k.codec.encode('Block', this.chain.blocks[h]))));
   }
 }
