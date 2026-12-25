@@ -1,6 +1,6 @@
 // The testnet5 chain in memory: every block, validated in full as it is connected, the set of
-// unspent coins, and the indexes the API needs (txid -> where it is, address -> txids). The chain is
-// small, so a reorg simply truncates to the fork point and replays from genesis (seconds).
+// unspent coins, and the indexes the API needs (txid -> where it is, address -> txids). The coins
+// each block spent are kept too, so a reorg undoes only the blocks above the fork.
 
 export class Chain {
   constructor(k) {
@@ -13,6 +13,7 @@ export class Chain {
     this.hashes = [];      // height -> block hash
     this.byHash = new Map();
     this.headers = [];     // height -> header
+    this.undo = [];        // height -> [key, coin] of every older coin the block spent
     this.utxo = new Map(); // "txid:vout" -> coin (engine shape)
     this.txAt = new Map(); // txid -> { height, index }
     this.byAddr = new Map(); // address -> Set(txid)
@@ -42,17 +43,65 @@ export class Chain {
     const cv = k.blocks.validateBlockContext(block, { height, utxo: this.utxo, mtp: k.headers.medianTimePast(window) });
     const bad = [...hv.results, ...sv.results, ...cv.results].filter((r) => r.ok === false);
     if (bad.length) throw Object.assign(new Error(`block ${height} ${hash.slice(0, 16)}… invalid: ${bad.map((r) => r.error || r.rule).join(', ')}`), { invalid: true });
-    this.#index(block, height);
-    k.blocks.applyBlock(this.utxo, block, height);
-    this.#push(block, hash);
+    this.#attach(block, hash);
   }
 
-  // Drop everything above `height` and rebuild the coin set and indexes by replaying.
-  truncate(height) {
-    const keep = this.blocks.slice(0, height + 1);
-    this.reset();
-    this.setGenesis(keep[0]);
-    for (const b of keep.slice(1)) this.connect(b);
+  // add a block that is known to be valid here
+  #attach(block, hash) {
+    const height = this.blocks.length, spent = [];
+    for (const tx of block.transactions.slice(1)) for (const i of tx.inputs) {
+      const key = `${i.prevout.txid}:${i.prevout.vout}`, coin = this.utxo.get(key);
+      if (coin) spent.push([key, coin]); // a coin made in this same block is not there yet, and needs no undo
+    }
+    this.#index(block, height);
+    this.k.blocks.applyBlock(this.utxo, block, height);
+    this.#push(block, hash);
+    this.undo[height] = spent;
+  }
+
+  // take the tip off: its coins go, the coins it spent come back, the indexes forget it
+  #detach() {
+    const height = this.height, block = this.blocks[height], spent = this.undo[height];
+    for (const tx of block.transactions) {
+      const txid = this.k.codec.txid(tx);
+      tx.outputs.forEach((o, n) => { this.utxo.delete(`${txid}:${n}`); this.#untouch(this.addressOf(o.scriptPubKey), txid); });
+      for (const i of tx.inputs) {
+        const key = `${i.prevout.txid}:${i.prevout.vout}`;
+        if (this.spentBy.get(key)?.txid === txid) this.spentBy.delete(key);
+      }
+      this.txAt.delete(txid);
+    }
+    const spender = new Map(block.transactions.slice(1).flatMap((tx) => { const txid = this.k.codec.txid(tx); return tx.inputs.map((i) => [`${i.prevout.txid}:${i.prevout.vout}`, txid]); }));
+    for (const [key, coin] of spent) { this.utxo.set(key, coin); this.#untouch(this.addressOf(coin.output.scriptPubKey), spender.get(key)); }
+    this.byHash.delete(this.hashes[height]);
+    this.work -= this.k.headers.work(block.header);
+    for (const a of [this.blocks, this.hashes, this.headers, this.undo]) a.length = height;
+  }
+
+  // Drop everything above `height` (genesis always stays).
+  truncate(height) { while (this.height > Math.max(0, height)) this.#detach(); }
+
+  // Switch to a branch that forks after `fork`: undo our blocks above it, then validate and connect the
+  // branch's. If one fails, what connected stays only if it still has more work than we had; otherwise
+  // our own blocks, already validated, go back. -> { switched, connected, error }
+  reorg(fork, blocks) {
+    const ours = this.blocks.slice(fork + 1), hashes = this.hashes.slice(fork + 1), work = this.work;
+    let connected = 0, error = null;
+    this.truncate(fork);
+    try { for (const block of blocks) { this.connect(block); connected++; } } catch (e) { error = e; }
+    if (this.work > work) return { switched: true, connected, error };
+    this.truncate(fork);
+    ours.forEach((b, i) => this.#attach(b, hashes[i]));
+    return { switched: false, connected: 0, error };
+  }
+
+  // Check headers that follow height `fork` (proof of work, difficulty, times, links) before anything
+  // is downloaded or any work is counted. Throws on the first bad one.
+  checkHeaders(fork, hdrs) {
+    const prevContext = this.headers.slice(Math.max(0, fork - 10), fork + 1);
+    const bad = this.k.headers.validateChain(hdrs, { startHeight: fork + 1, prevContext, chainAt: (h) => (h <= fork ? this.headers[h] : null) })
+      .find((v) => v.results.some((r) => r.ok === false));
+    if (bad) throw Object.assign(new Error(`header ${bad.height} ${bad.hash.slice(0, 16)}… invalid: ${bad.results.filter((r) => r.ok === false).map((r) => r.error || r.rule).join(', ')}`), { invalid: true });
   }
 
   #push(block, hash) {
@@ -76,6 +125,8 @@ export class Chain {
   }
 
   #touch(addr, txid) { if (!addr) return; let s = this.byAddr.get(addr); if (!s) this.byAddr.set(addr, s = new Set()); s.add(txid); }
+
+  #untouch(addr, txid) { const s = this.byAddr.get(addr); if (s?.delete(txid) && !s.size) this.byAddr.delete(addr); }
 
   addressOf(spk) { try { return this.k.script.classify(spk).address; } catch { return null; } }
 

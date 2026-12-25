@@ -5,6 +5,7 @@ export const USER_AGENT = '/bitcoin-kernel-testnet5:0.0.1/'; // also the impleme
 
 export const PEERS = ['lapis.erisian.com.au', 'carmine.libbitcoin.net', 'wormer.libbitcoin.net'];
 const MSG_TX = 1, MSG_BLOCK = 2, WITNESS = 0x40000000;
+const BAR_MS = 600000;
 const ZERO = '0'.repeat(64);
 
 export class Net {
@@ -12,6 +13,7 @@ export class Net {
     Object.assign(this, { k, chain, hosts: peers, port, log, store });
     this.peers = new Map();   // host -> Peer
     this.mempool = new Map(); // txid -> tx
+    this.barred = new Map();  // host -> when it may be dialled again
     this.syncing = false;
   }
 
@@ -20,7 +22,7 @@ export class Net {
     if (!this.peers.size) throw new Error('no testnet5 peer reachable');
     await this.sync();
     this.timer = setInterval(() => this.sync().catch((e) => { this.lastError = { at: Date.now(), message: e.message }; this.log(`sync: ${e.message}`); }), 30000);
-    this.redial = setInterval(() => this.hosts.filter((h) => !this.peers.has(h)).forEach((h) => this.#connect(h)), 60000);
+    this.redial = setInterval(() => this.hosts.filter((h) => !this.peers.has(h) && !(this.barred.get(h) > Date.now())).forEach((h) => this.#connect(h)), 60000);
   }
 
   stop() { clearInterval(this.timer); clearInterval(this.redial); for (const p of this.peers.values()) p.close(); }
@@ -107,43 +109,85 @@ export class Net {
   }
 
   // Bring the chain to the best tip our peers know: headers first, then the blocks, each validated
-  // in full as it is connected. A branch that forks below our tip is taken only with more work.
+  // in full as it is connected. A branch that forks below our tip is taken only with more work, and
+  // only once all of it is here and valid: until then our own chain and file stay as they are.
   async sync() {
     if (this.syncing) return; this.syncing = true;
+    let peer;
     try {
-      const peer = this.#peer();
+      peer = this.#peer();
       if (this.chain.height < 0) { const g = (await this.#getBlocks(peer, [this.k.params.genesisHash]))[0]; this.chain.setGenesis(g); this.#keep(g); }
+      let from = null; // where to read on from, after a full message of headers we already have
       for (;;) {
-        const hdrs = await this.#getHeaders(peer, this.chain.locator());
+        const hdrs = await this.#getHeaders(peer, from ?? this.chain.locator());
+        from = null;
         if (!hdrs.length) break;
-        const fork = this.chain.byHash.get(hdrs[0].prevBlockHash);
+        let fork = this.chain.byHash.get(hdrs[0].prevBlockHash);
         if (fork == null) throw new Error(`peer ${peer.host} sent headers that connect to nothing we have`);
-        const fresh = hdrs.filter((h) => !this.chain.byHash.has(this.k.codec.blockHash(h)));
-        if (!fresh.length) break;
-        if (fork < this.chain.height) {
-          let theirs = 0n, ours = 0n;
-          for (const h of hdrs) theirs += this.k.headers.work(h); // their branch, from fork + 1
-          for (let h = fork + 1; h <= this.chain.height; h++) ours += this.k.headers.work(this.chain.headers[h]);
-          if (theirs <= ours) break; // their branch is not heavier (yet)
-          this.log(`reorg: back to ${fork} (dropping ${this.chain.height - fork} block(s))`);
-          const dropped = this.chain.blocks.slice(fork + 1);
-          this.chain.truncate(fork);
-          this.store?.truncate(fork);
-          for (const b of dropped) for (const tx of b.transactions.slice(1)) this.mempool.set(this.k.codec.txid(tx), tx);
-        }
-        for (let i = 0; i < fresh.length; i += 200) {
-          const want = fresh.slice(i, i + 200).map((h) => this.k.codec.blockHash(h));
-          for (const b of await this.#getBlocks(peer, want)) {
-            this.chain.connect(b);
-            this.#keep(b);
-            for (const tx of b.transactions.slice(1)) this.mempool.delete(this.k.codec.txid(tx));
-          }
-        }
+        // the locator is sparse, so the answer can start with blocks we share: the fork is after those
+        let known = 0;
+        while (known < hdrs.length && this.chain.hashes[fork + 1] === this.#hash(hdrs[known])) { fork++; known++; }
+        const fresh = hdrs.slice(known);
+        if (!fresh.length) { if (hdrs.length < 2000) break; from = [this.chain.hashes[fork]]; continue; }
+        this.chain.checkHeaders(fork, fresh);
+        const more = fork < this.chain.height ? await this.#reorg(peer, fork, fresh, hdrs.length === 2000) : await this.#extend(peer, fresh, hdrs.length === 2000);
         this.recheck();
-        if (hdrs.length < 2000) break;
+        if (!more) break;
       }
       this.lastSync = { at: Date.now(), height: this.chain.height }; // for GET /status
+    } catch (e) {
+      if (e.invalid && peer) this.#bar(peer, e);
+      throw e;
     } finally { this.syncing = false; this.store?.sync(); }
+  }
+
+  #hash(header) { return this.k.codec.blockHash(header); }
+
+  // new blocks on our tip; -> whether the peer may have more
+  async #extend(peer, fresh, full) {
+    for (let i = 0; i < fresh.length; i += 200) {
+      for (const b of await this.#getBlocks(peer, fresh.slice(i, i + 200).map((h) => this.#hash(h)))) {
+        this.chain.connect(b);
+        this.#keep(b);
+        for (const tx of b.transactions.slice(1)) this.mempool.delete(this.k.codec.txid(tx));
+      }
+    }
+    return full;
+  }
+
+  // a branch from below our tip, headers already checked; -> whether the peer may have more
+  async #reorg(peer, fork, branch, full) {
+    const work = (hs) => hs.reduce((s, h) => s + this.k.headers.work(h), 0n);
+    const ours = work(this.chain.headers.slice(fork + 1));
+    while (full && work(branch) <= ours) { // longer than one headers message: read on until it outweighs ours or ends
+      const next = await this.#getHeaders(peer, [this.#hash(branch.at(-1))]);
+      if (!next.length) break;
+      branch = [...branch, ...next];
+      this.chain.checkHeaders(fork, branch);
+      full = next.length === 2000;
+    }
+    if (work(branch) <= ours) return false; // not heavier (yet)
+    const blocks = [];
+    for (let i = 0; i < branch.length; i += 200) blocks.push(...await this.#getBlocks(peer, branch.slice(i, i + 200).map((h) => this.#hash(h))));
+    const dropped = this.chain.blocks.slice(fork + 1);
+    const { switched, connected, error } = this.chain.reorg(fork, blocks);
+    if (!switched) throw Object.assign(new Error(`kept our chain, the branch from ${fork} failed: ${error?.message}`), { invalid: true });
+    this.log(`reorg: back to ${fork} (dropped ${dropped.length} block(s), connected ${connected})`);
+    this.store?.truncate(fork);
+    for (const b of blocks.slice(0, connected)) this.#keep(b);
+    for (const b of dropped) for (const tx of b.transactions.slice(1)) this.mempool.set(this.k.codec.txid(tx), tx);
+    for (const b of blocks.slice(0, connected)) for (const tx of b.transactions.slice(1)) this.mempool.delete(this.k.codec.txid(tx));
+    if (error) throw error; // the valid part had more work than ours; the peer still sent a bad block
+    return full;
+  }
+
+  // A peer that sent an invalid header or block is dropped, and not dialled again for ten minutes.
+  // The block itself isn't remembered as bad: a peer can spoil a good block's witness without changing its hash.
+  #bar(peer, e) {
+    this.barred.set(peer.host, Date.now() + BAR_MS);
+    if (this.peers.get(peer.host) === peer) this.peers.delete(peer.host);
+    peer.close();
+    this.log(`peer ${peer.host} dropped for ten minutes: ${e.message}`);
   }
 
   // a block that just validated and connected goes to disk, as the raw bytes it came as
