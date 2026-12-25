@@ -1,12 +1,18 @@
 #!/usr/bin/env node
 // Build the sealed epoch files the browser node starts from: one file per closed difficulty period
-// (2016 blocks), each block as a 4-byte little-endian length then its raw bytes (with witness, as Core
-// serves them). epochs/index.json lists each file's heights, last block hash and sha256. The tab still
-// validates every block, so the files are transport, not trust; the index just catches a torn download.
+// (2016 blocks), in Bitcoin Core's block file layout (src/epoch-file.js), blocks in height order.
+// epochs/index.json lists each file's heights, last block hash and sha256. The tab still validates every
+// block, so the files are transport, not trust; the index just catches a torn download.
+//
+// A file never changes once it is listed: this only adds the epochs that are missing. Epochs 0 to 2 are
+// in this repo; later ones are served from our bucket. Upload those before committing the new index,
+// and don't run this in the checkout that tools/publish-current.js runs from: it reads the index there.
 //
 //   node tools/build-epochs.js [--rpc http://127.0.0.1:18352] [--cookie <path>]
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { joinBlocks } from '../src/epoch-file.js';
+import { TESTNET5 } from '../src/params.js';
 
 const arg = (name, dflt) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : dflt; };
 const RPC = arg('--rpc', 'http://127.0.0.1:18352');
@@ -19,22 +25,25 @@ async function rpcBatch(calls) {
 }
 
 const INTERVAL = 2016;
+const DEPTH = 100; // blocks on top before an epoch is sealed, as a listed file never changes
+const PUBLIC = 'https://pub-8cae8bad22cf4f44b22188af9b1c0064.r2.dev/testnet5/';
 const dir = new URL('../epochs/', import.meta.url);
 await mkdir(dir, { recursive: true });
+const index = JSON.parse(await readFile(new URL('index.json', dir), 'utf8'));
 const [tip] = await rpcBatch([['getblockcount', []]]);
-const sealed = Math.floor((tip + 1) / INTERVAL); // only periods that are complete
-const index = { network: 'testnet5', interval: INTERVAL, format: 'u32le length + raw block, repeated', epochs: [] };
-for (let e = 0; e < sealed; e++) {
+const last = index.epochs.at(-1);
+if (last && (await rpcBatch([['getblockhash', [last.to]]]))[0] !== last.lastHash) throw new Error(`the node has another block at ${last.to} than epoch ${last.epoch}`);
+for (let e = index.epochs.length; (e + 1) * INTERVAL - 1 + DEPTH <= tip; e++) {
   const from = e * INTERVAL, to = from + INTERVAL - 1;
   const hashes = await rpcBatch(Array.from({ length: INTERVAL }, (_, i) => ['getblockhash', [from + i]]));
-  const raws = await rpcBatch(hashes.map((h) => ['getblock', [h, 0]]));
-  const parts = [];
-  for (const hex of raws) { const b = Buffer.from(hex, 'hex'); const len = Buffer.alloc(4); len.writeUInt32LE(b.length); parts.push(len, b); }
-  const file = Buffer.concat(parts);
-  const name = `epoch-${e}.bin`;
+  const blocks = [];
+  for (let i = 0; i < INTERVAL; i += 100) blocks.push(...(await rpcBatch(hashes.slice(i, i + 100).map((h) => ['getblock', [h, 0]]))).map((hex) => Buffer.from(hex, 'hex')));
+  const file = joinBlocks(blocks, TESTNET5.magic);
+  const name = `tbtc5-epoch-${e}.dat`;
   await writeFile(new URL(name, dir), file);
-  index.epochs.push({ epoch: e, file: name, from, to, lastHash: hashes.at(-1), bytes: file.length, sha256: createHash('sha256').update(file).digest('hex') });
-  console.log(`${name}: blocks ${from}..${to}, ${file.length} bytes`);
+  index.epochs.push({ epoch: e, file: PUBLIC + name, format: 'as Bitcoin Core block files: magic + u32le length + raw block, repeated', from, to,
+    lastHash: hashes.at(-1), bytes: file.length, sha256: createHash('sha256').update(file).digest('hex') });
+  console.log(`epochs/${name}: blocks ${from}..${to}, ${file.length} bytes; upload it to ${PUBLIC}${name}`);
 }
 await writeFile(new URL('index.json', dir), JSON.stringify(index, null, 2) + '\n');
-console.log(`epochs/index.json: ${sealed} sealed epoch(s); tip was ${tip}`);
+console.log(`epochs/index.json: ${index.epochs.length} sealed epoch(s); tip was ${tip}`);

@@ -1,5 +1,5 @@
 // Blocks on disk for the Node node: one append-only file, each block as a 4-byte little-endian length
-// then its raw bytes (with witness), the same format as the epoch files. Only validated blocks are
+// then its raw bytes (with witness), the same format as epoch files 0 to 2. Only validated blocks are
 // written; on start they are read back and validated again, so the file is a cache, not a trust anchor.
 // A reorg truncates the file at the fork. Writes are synchronous so the file never runs ahead of the chain.
 import { openSync, readFileSync, writeSync, ftruncateSync, fsyncSync, closeSync, mkdirSync, existsSync, statSync } from 'node:fs';

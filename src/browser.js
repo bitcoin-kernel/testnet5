@@ -1,5 +1,5 @@
 // The testnet5 node in a browser tab. Blocks come in bulk, as sealed epoch files (one per completed
-// difficulty period) served next to this page; the tab validates every block with the bitcoin-kernel
+// difficulty period), listed in epochs/index.json; the tab validates every block with the bitcoin-kernel
 // engine and BIP54, so the files are transport, not trust. Validated blocks are kept in IndexedDB,
 // so a reload re-validates the local copy and downloads nothing.
 //
@@ -12,6 +12,7 @@ const { createKernel } = await import(`${ENGINE}/codec/kernel.js`);
 const { bip54 } = await import('./bip54.js');
 const { Chain } = await import('./chain.js');
 const { nostrTip } = await import('./nip333.js');
+const { splitBlocks } = await import('./epoch-file.js');
 const { verifyNostrEvent } = await import(`${ENGINE}/codec/nostr.js`);
 
 const EPOCHS = new URL('../epochs/', import.meta.url);
@@ -48,13 +49,6 @@ const allCached = (db) => new Promise((resolve, reject) => {
   req.onerror = () => reject(req.error);
 });
 
-// an epoch file: u32le length + raw block, repeated
-function splitEpoch(buf) {
-  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength), out = [];
-  for (let at = 0; at < buf.length;) { const n = view.getUint32(at, true); out.push(hex(buf.subarray(at + 4, at + 4 + n))); at += 4 + n; }
-  return out;
-}
-
 export class BrowserNode {
   constructor({ onUpdate = () => {}, log = () => {} } = {}) {
     Object.assign(this, { onUpdate, log });
@@ -87,7 +81,7 @@ export class BrowserNode {
       const digest = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', buf)));
       if (digest !== e.sha256) throw new Error(`${e.file}: sha256 ${digest.slice(0, 12)}… is not the index's (torn download?)`);
       this.stats.epochBytes += buf.length;
-      const blocks = splitEpoch(buf);
+      const blocks = splitBlocks(buf, this.k.params.magic).map(hex);
       const batch = [];
       for (let i = this.chain.height + 1 - e.from; i < blocks.length; i++) {
         const height = e.from + i;
@@ -125,7 +119,7 @@ export class BrowserNode {
     const buf = new Uint8Array(await (await fetch(new URL(meta.file, CURRENT), { cache: 'no-cache' })).arrayBuffer());
     const digest = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', buf)));
     if (digest !== meta.sha256) { this.log('current.bin changed under us; trying again later'); return; }
-    const blocks = splitEpoch(buf), batch = [];
+    const blocks = splitBlocks(buf, this.k.params.magic).map(hex), batch = [];
     for (let i = this.chain.height + 1 - meta.from; i < blocks.length; i++) {
       const height = meta.from + i;
       try { this.#connect(blocks[i], height); }

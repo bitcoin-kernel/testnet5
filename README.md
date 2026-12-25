@@ -6,13 +6,13 @@ Testnet5 is new and small: a few thousand blocks, almost all of them coinbases, 
 
 **Status: all four steps working.** A node that syncs testnet5 from genesis and validates every block in full: headers, structure, scripts, and BIP54 (as an engine overlay, `src/bip54.js` + `src/bip54.jsonld`). It runs two ways:
 
-- **In a browser tab:** [bitcoin-kernel.com/testnet5](https://bitcoin-kernel.com/testnet5/). Blocks arrive in bulk, never one by one. There is one sealed file per completed difficulty period, served with the page (`epochs/`, built by `tools/build-epochs.js`). The newest blocks come as one more file, `current.bin`, which `tools/publish-current.js` rebuilds on our R2 bucket whenever the tip moves (checked every 10 minutes). The tab checks each file's SHA-256 and validates every block in it. Blocks are kept in IndexedDB, so a reload validates the local copy again and downloads nothing.
+- **In a browser tab:** [bitcoin-kernel.com/testnet5](https://bitcoin-kernel.com/testnet5/). Blocks arrive in bulk, never one by one. There is one sealed file per completed difficulty period, listed in `epochs/index.json` and built by `tools/build-epochs.js`. From epoch 3 on they have Bitcoin Core's block file layout (network magic, length, block). The newest blocks come as one more file, `current.bin`, which `tools/publish-current.js` rebuilds on our R2 bucket whenever the tip moves (checked every 10 minutes). The tab checks each file's SHA-256 and validates every block in it. Blocks are kept in IndexedDB, so a reload validates the local copy again and downloads nothing.
   - A first visit downloads about 2.6 MB and reaches the tip in about 5 s.
   - The network tip comes from Nostr: a signed NIP-333 headers event (kind 33333, `d=tbtc5`), published by `tools/publish-nip333.js` from a validated window of the last 12 headers. The tab checks the signature, the pinned author and every header's proof of work and links. No Bitcoin server is asked anything.
 
 - **On Node, over P2P,** from lapis and the libbitcoin nodes. It follows the tip, switching to a branch with more work when it must, keeps a mempool, relays transactions, and serves an esplora-compatible API.
   - Genesis to tip took about 12 s at launch, and takes about 6.5 minutes at block 10,014 (46.5 MB). The result equals Core's coin set and chain work.
-  - Validated blocks are kept in `data/blocks.bin` (same format as the epoch files). A restart validates them again from disk (at block 10,014, about 6.5 minutes) and asks peers only for newer blocks.
+  - Validated blocks are kept in `data/blocks.bin` (each block's length, then the block). A restart validates them again from disk (at block 10,014, about 6.5 minutes) and asks peers only for newer blocks.
   - Every API answer matched an RPC-backed esplora server.
   - A fund-agent payment broadcast through it reached Core's and libbitcoin's mempools.
 
