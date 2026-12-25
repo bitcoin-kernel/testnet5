@@ -57,10 +57,8 @@ export class Net {
 
   // A mempool admission check: well formed, every input an unspent coin (confirmed or in the pool),
   // no double spend against the pool, outputs not above inputs. Scripts are left to the peers.
-  check(tx) {
+  check(tx, spent = this.#spent()) {
     if (!this.k.blocks.validateTransaction(tx).ok) return 'malformed';
-    const spent = new Set();
-    for (const t of this.mempool.values()) for (const i of t.inputs) spent.add(`${i.prevout.txid}:${i.prevout.vout}`);
     let inSum = 0;
     for (const i of tx.inputs) {
       const key = `${i.prevout.txid}:${i.prevout.vout}`;
@@ -72,12 +70,18 @@ export class Net {
     return inSum >= tx.outputs.reduce((s, o) => s + o.value, 0) ? null : 'outputs exceed inputs';
   }
 
+  #spent() { return new Set([...this.mempool.values()].flatMap((t) => t.inputs.map((i) => `${i.prevout.txid}:${i.prevout.vout}`))); }
+
   // Drop pool entries a new block made invalid (spent inputs, double spends). Works from a snapshot:
   // deleting and re-adding keys while iterating the live Map re-queues them, and the loop never ends.
   recheck() {
-    const pool = [...this.mempool];
+    const pool = [...this.mempool], spent = new Set();
     this.mempool.clear();
-    for (const [id, tx] of pool) if (!this.check(tx)) this.mempool.set(id, tx);
+    for (const [id, tx] of pool) {
+      if (this.chain.txAt?.has(id) || this.check(tx, spent)) continue;
+      this.mempool.set(id, tx);
+      for (const i of tx.inputs) spent.add(`${i.prevout.txid}:${i.prevout.vout}`);
+    }
   }
 
   // Broadcast: admit, then announce to every peer by sending the transaction itself.
@@ -113,10 +117,12 @@ export class Net {
   // only once all of it is here and valid: until then our own chain and file stay as they are.
   async sync() {
     if (this.syncing) return; this.syncing = true;
+    const tip = this.chain.tip;
     let peer;
     try {
       peer = this.#peer();
       if (this.chain.height < 0) { const g = (await this.#getBlocks(peer, [this.k.params.genesisHash]))[0]; this.chain.setGenesis(g); this.#keep(g); }
+      let readTo = -1; // how far such pages have reached: each must get further
       let from = null; // where to read on from, after a full message of headers we already have
       for (;;) {
         const hdrs = await this.#getHeaders(peer, from ?? this.chain.locator());
@@ -128,17 +134,19 @@ export class Net {
         let known = 0;
         while (known < hdrs.length && this.chain.hashes[fork + 1] === this.#hash(hdrs[known])) { fork++; known++; }
         const fresh = hdrs.slice(known);
-        if (!fresh.length) { if (hdrs.length < 2000) break; from = [this.chain.hashes[fork]]; continue; }
+        if (!fresh.length) { if (hdrs.length < 2000) break; if (fork <= readTo) throw Object.assign(new Error(`peer ${peer.host} repeats headers we have`), { invalid: true }); readTo = fork; from = [this.chain.hashes[fork]]; continue; }
         this.chain.checkHeaders(fork, fresh);
         const more = fork < this.chain.height ? await this.#reorg(peer, fork, fresh, hdrs.length === 2000) : await this.#extend(peer, fresh, hdrs.length === 2000);
-        this.recheck();
         if (!more) break;
       }
       this.lastSync = { at: Date.now(), height: this.chain.height }; // for GET /status
     } catch (e) {
       if (e.invalid && peer) this.#bar(peer, e);
       throw e;
-    } finally { this.syncing = false; this.store?.sync(); }
+    } finally {
+      if (this.chain.tip !== tip) this.recheck(); // also when a later block failed: the chain moved
+      this.syncing = false; this.store?.sync();
+    }
   }
 
   #hash(header) { return this.k.codec.blockHash(header); }
@@ -162,6 +170,7 @@ export class Net {
     while (full && work(branch) <= ours) { // longer than one headers message: read on until it outweighs ours or ends
       const next = await this.#getHeaders(peer, [this.#hash(branch.at(-1))]);
       if (!next.length) break;
+      if (next[0].prevBlockHash !== this.#hash(branch.at(-1))) throw new Error(`peer ${peer.host} changed branch while we read it`); // honest peers reorg too: try again later
       branch = [...branch, ...next];
       this.chain.checkHeaders(fork, branch);
       full = next.length === 2000;
@@ -175,7 +184,8 @@ export class Net {
     this.log(`reorg: back to ${fork} (dropped ${dropped.length} block(s), connected ${connected})`);
     this.store?.truncate(fork);
     for (const b of blocks.slice(0, connected)) this.#keep(b);
-    for (const b of dropped) for (const tx of b.transactions.slice(1)) this.mempool.set(this.k.codec.txid(tx), tx);
+    // returned transactions go first: what is in the pool may spend them
+    this.mempool = new Map([...dropped.flatMap((b) => b.transactions.slice(1).map((tx) => [this.k.codec.txid(tx), tx])), ...this.mempool]);
     for (const b of blocks.slice(0, connected)) for (const tx of b.transactions.slice(1)) this.mempool.delete(this.k.codec.txid(tx));
     if (error) throw error; // the valid part had more work than ours; the peer still sent a bad block
     return full;

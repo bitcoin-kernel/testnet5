@@ -35,6 +35,12 @@ export class Chain {
   // Validate block (headers, structure, context incl. scripts and BIP54) against the current tip,
   // then connect it. Throws with the failed rules; the chain is unchanged on failure.
   connect(block) {
+    let hash;
+    try { hash = this.#validate(block); } catch (e) { throw Object.assign(e, { invalid: true }); } // a block that breaks a check is no better than one that fails it
+    this.#attach(block, hash);
+  }
+
+  #validate(block) {
     const k = this.k, height = this.blocks.length;
     const hash = k.codec.blockHash(block.header);
     const window = this.headers.slice(Math.max(0, height - 11), height);
@@ -42,8 +48,8 @@ export class Chain {
     const sv = k.blocks.validateBlockStructure(block);
     const cv = k.blocks.validateBlockContext(block, { height, utxo: this.utxo, mtp: k.headers.medianTimePast(window) });
     const bad = [...hv.results, ...sv.results, ...cv.results].filter((r) => r.ok === false);
-    if (bad.length) throw Object.assign(new Error(`block ${height} ${hash.slice(0, 16)}… invalid: ${bad.map((r) => r.error || r.rule).join(', ')}`), { invalid: true });
-    this.#attach(block, hash);
+    if (bad.length) throw new Error(`block ${height} ${hash.slice(0, 16)}… invalid: ${bad.map((r) => r.error || r.rule).join(', ')}`);
+    return hash;
   }
 
   // add a block that is known to be valid here
