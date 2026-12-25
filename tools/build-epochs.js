@@ -5,11 +5,14 @@
 // block, so the files are transport, not trust; the index just catches a torn download.
 //
 // A file never changes once it is listed: this only adds the epochs that are missing. Epochs 0 to 2 are
-// in this repo; later ones are served from our bucket. Upload those before committing the new index,
-// and don't run this in the checkout that tools/publish-current.js runs from: it reads the index there.
+// in this repo; later ones are served from our bucket. To publish, in this order, or tabs get stuck:
+//   1. upload the file, and check its SHA-256 at the public URL
+//   2. commit the new index, then wait for the page to be deployed and 10 minutes for caches
+//   3. only then pull in the checkout tools/publish-current.js runs from: current.bin then starts later
+// Run this in another checkout than that one, as it reads the index there.
 //
 //   node tools/build-epochs.js [--rpc http://127.0.0.1:18352] [--cookie <path>]
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { joinBlocks } from '../src/epoch-file.js';
 import { TESTNET5 } from '../src/params.js';
@@ -28,7 +31,6 @@ const INTERVAL = 2016;
 const DEPTH = 100; // blocks on top before an epoch is sealed, as a listed file never changes
 const PUBLIC = 'https://pub-8cae8bad22cf4f44b22188af9b1c0064.r2.dev/testnet5/';
 const dir = new URL('../epochs/', import.meta.url);
-await mkdir(dir, { recursive: true });
 const index = JSON.parse(await readFile(new URL('index.json', dir), 'utf8'));
 const [tip] = await rpcBatch([['getblockcount', []]]);
 const last = index.epochs.at(-1);
