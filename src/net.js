@@ -5,8 +5,10 @@ export const USER_AGENT = '/bitcoin-kernel-testnet5:0.0.1/'; // also the impleme
 
 export const PEERS = ['lapis.erisian.com.au', 'carmine.libbitcoin.net', 'wormer.libbitcoin.net'];
 const MSG_TX = 1, MSG_BLOCK = 2, WITNESS = 0x40000000;
-const BAR_MS = 600000;
+const BAR_MS = 600000, REST_MS = 60000, MAX_MESSAGE = 4100000; // a full block is 4 MB
 const ZERO = '0'.repeat(64);
+const invalid = (message) => Object.assign(new Error(message), { invalid: true });
+const garbled = (m) => m.decoded === false || m.checksumOk === false || m.magicOk === false;
 
 export class Net {
   constructor(k, chain, { peers = PEERS, port = k.params.port, log = console.log, store = null } = {}) {
@@ -15,13 +17,14 @@ export class Net {
     this.mempool = new Map(); // txid -> tx
     this.barred = new Map();  // host -> when it may be dialled again
     this.syncing = false;
+    this.turn = 0;            // whose turn it is in the regular sync
   }
 
   async start() {
     await Promise.all(this.hosts.map((h) => this.#connect(h)));
-    if (!this.peers.size) throw new Error('no testnet5 peer reachable');
-    await this.sync();
-    this.timer = setInterval(() => this.sync().catch((e) => { this.lastError = { at: Date.now(), message: e.message }; this.log(`sync: ${e.message}`); }), 30000);
+    // with blocks on disk a bad first sync is no reason to stop: exiting would only validate them all again
+    try { await this.sync(); } catch (e) { if (this.chain.height < 0) throw e; this.lastError = { at: Date.now(), message: e.message }; this.log(`sync: ${e.message}`); }
+    this.timer = setInterval(() => this.sync([...this.peers.values()][this.turn++ % (this.peers.size || 1)]).catch((e) => { this.lastError = { at: Date.now(), message: e.message }; this.log(`sync: ${e.message}`); }), 30000);
     this.redial = setInterval(() => this.hosts.filter((h) => !this.peers.has(h) && !(this.barred.get(h) > Date.now())).forEach((h) => this.#connect(h)), 60000);
   }
 
@@ -34,16 +37,23 @@ export class Net {
     } catch (e) { peer.close(); return; }
     peer.host = host;
     // unsolicited messages: block/tx announcements and the transactions we asked for
-    peer.listeners.push({ command: 'inv', fn: (m) => this.#onInv(peer, m.payload) });
-    peer.listeners.push({ command: 'tx', fn: (m) => this.#onTx(m.payload) });
+    peer.listeners.push({ command: 'inv', fn: (m) => this.#receive(peer, m, () => this.#onInv(peer, m.payload)) });
+    peer.listeners.push({ command: 'tx', fn: (m) => this.#receive(peer, m, () => this.#onTx(m.payload)) });
+    peer.socket.on('data', () => { if (peer.buf.length > MAX_MESSAGE) this.#drop(peer, invalid('message too large')); });
     peer.socket.on('close', () => { if (this.peers.get(host) === peer) this.peers.delete(host); });
     this.peers.set(host, peer);
     this.log(`peer ${host} ${peer.peerVersion?.userAgent ?? ''} at ${peer.peerVersion?.startHeight ?? '?'}`);
   }
 
+  // Handle an unsolicited message. This runs in the socket's data handler, where a throw would end the process.
+  #receive(peer, m, handle) {
+    if (garbled(m)) { this.#drop(peer, invalid(`garbled ${m.command} message`)); return; }
+    try { handle(); } catch (e) { this.log(`${m.command} from ${peer.host}: ${e.message}`); }
+  }
+
   #onInv(peer, inv) {
     const items = inv?.items ?? inv?.inventory ?? [];
-    if (items.some((i) => (i.type & ~WITNESS) === MSG_BLOCK)) this.sync().catch((e) => this.log(`sync: ${e.message}`));
+    if (items.some((i) => (i.type & ~WITNESS) === MSG_BLOCK)) this.sync(peer).catch((e) => this.log(`sync: ${e.message}`));
     const want = items.filter((i) => (i.type & ~WITNESS) === MSG_TX && !this.mempool.has(i.hash) && !this.chain.txAt.has(i.hash));
     if (want.length) peer.send('getdata', { items: want.map((i) => ({ type: MSG_TX | WITNESS, hash: i.hash })) });
   }
@@ -94,15 +104,17 @@ export class Net {
     return txid;
   }
 
-  #peer() {
+  // the order to try peers in: the given one, then by the height they claimed (a claim, no more)
+  #order(first) {
     const ps = [...this.peers.values()].sort((a, b) => (b.peerVersion?.startHeight ?? 0) - (a.peerVersion?.startHeight ?? 0));
-    if (!ps.length) throw new Error('no peers');
-    return ps[0];
+    return first && ps.includes(first) ? [first, ...ps.filter((p) => p !== first)] : ps;
   }
 
   async #getHeaders(peer, locator) {
     peer.send('getheaders', { version: 70016, blockLocator: locator, hashStop: ZERO });
-    return ((await peer.waitFor(['headers'], 30000)).payload?.entries ?? []).map((e) => e.header);
+    const m = await peer.waitFor(['headers'], 30000);
+    if (garbled(m)) throw invalid('garbled headers message');
+    return (m.payload?.entries ?? []).map((e) => e.header);
   }
 
   async #getBlocks(peer, hashes) {
@@ -115,13 +127,25 @@ export class Net {
   // Bring the chain to the best tip our peers know: headers first, then the blocks, each validated
   // in full as it is connected. A branch that forks below our tip is taken only with more work, and
   // only once all of it is here and valid: until then our own chain and file stay as they are.
-  async sync() {
+  // If a peer fails us, the next one is asked, so one bad or silent peer can't stop us following the chain.
+  async sync(first = null) {
     if (this.syncing) return; this.syncing = true;
-    const tip = this.chain.tip;
-    let peer;
     try {
-      peer = this.#peer();
-      if (this.chain.height < 0) { const g = (await this.#getBlocks(peer, [this.k.params.genesisHash]))[0]; this.chain.setGenesis(g); this.#keep(g); }
+      const peers = this.#order(first);
+      if (!peers.length) throw new Error('no testnet5 peer reachable');
+      for (const [n, peer] of peers.entries()) {
+        try { await this.#syncFrom(peer); return; } catch (e) {
+          this.#drop(peer, e);
+          if (n === peers.length - 1) throw e;
+        }
+      }
+    } finally { this.syncing = false; }
+  }
+
+  async #syncFrom(peer) {
+    const tip = this.chain.tip;
+    try {
+      if (this.chain.height < 0) { const g = (await this.#getBlocks(peer, [this.k.params.genesisHash]))[0]; this.chain.setGenesis(g); this.#keep(); }
       let readTo = -1; // how far such pages have reached: each must get further
       let from = null; // where to read on from, after a full message of headers we already have
       for (;;) {
@@ -134,18 +158,15 @@ export class Net {
         let known = 0;
         while (known < hdrs.length && this.chain.hashes[fork + 1] === this.#hash(hdrs[known])) { fork++; known++; }
         const fresh = hdrs.slice(known);
-        if (!fresh.length) { if (hdrs.length < 2000) break; if (fork <= readTo) throw Object.assign(new Error(`peer ${peer.host} repeats headers we have`), { invalid: true }); readTo = fork; from = [this.chain.hashes[fork]]; continue; }
+        if (!fresh.length) { if (hdrs.length < 2000) break; if (fork <= readTo) throw invalid(`peer ${peer.host} repeats headers we have`); readTo = fork; from = [this.chain.hashes[fork]]; continue; }
         this.chain.checkHeaders(fork, fresh);
         const more = fork < this.chain.height ? await this.#reorg(peer, fork, fresh, hdrs.length === 2000) : await this.#extend(peer, fresh, hdrs.length === 2000);
         if (!more) break;
       }
       this.lastSync = { at: Date.now(), height: this.chain.height }; // for GET /status
-    } catch (e) {
-      if (e.invalid && peer) this.#bar(peer, e);
-      throw e;
     } finally {
       if (this.chain.tip !== tip) this.recheck(); // also when a later block failed: the chain moved
-      this.syncing = false; this.store?.sync();
+      this.store?.sync();
     }
   }
 
@@ -156,7 +177,7 @@ export class Net {
     for (let i = 0; i < fresh.length; i += 200) {
       for (const b of await this.#getBlocks(peer, fresh.slice(i, i + 200).map((h) => this.#hash(h)))) {
         this.chain.connect(b);
-        this.#keep(b);
+        this.#keep();
         for (const tx of b.transactions.slice(1)) this.mempool.delete(this.k.codec.txid(tx));
       }
     }
@@ -180,10 +201,10 @@ export class Net {
     for (let i = 0; i < branch.length; i += 200) blocks.push(...await this.#getBlocks(peer, branch.slice(i, i + 200).map((h) => this.#hash(h))));
     const dropped = this.chain.blocks.slice(fork + 1);
     const { switched, connected, error } = this.chain.reorg(fork, blocks);
-    if (!switched) throw Object.assign(new Error(`kept our chain, the branch from ${fork} failed: ${error?.message}`), { invalid: true });
+    if (!switched) throw invalid(`kept our chain, the branch from ${fork} failed: ${error?.message}`);
     this.log(`reorg: back to ${fork} (dropped ${dropped.length} block(s), connected ${connected})`);
     this.store?.truncate(fork);
-    for (const b of blocks.slice(0, connected)) this.#keep(b);
+    this.#keep();
     // returned transactions go first: what is in the pool may spend them
     this.mempool = new Map([...dropped.flatMap((b) => b.transactions.slice(1).map((tx) => [this.k.codec.txid(tx), tx])), ...this.mempool]);
     for (const b of blocks.slice(0, connected)) for (const tx of b.transactions.slice(1)) this.mempool.delete(this.k.codec.txid(tx));
@@ -191,15 +212,21 @@ export class Net {
     return full;
   }
 
-  // A peer that sent an invalid header or block is dropped, and not dialled again for ten minutes.
+  // Let go of a peer that failed us: for ten minutes if what it sent was invalid, for one if it was only
+  // slow or silent. A new connection also means no late answer can be taken for the next one.
   // The block itself isn't remembered as bad: a peer can spoil a good block's witness without changing its hash.
-  #bar(peer, e) {
-    this.barred.set(peer.host, Date.now() + BAR_MS);
+  #drop(peer, e) {
+    const ms = e.invalid ? BAR_MS : REST_MS;
+    this.barred.set(peer.host, Date.now() + ms);
     if (this.peers.get(peer.host) === peer) this.peers.delete(peer.host);
     peer.close();
-    this.log(`peer ${peer.host} dropped for ten minutes: ${e.message}`);
+    this.log(`peer ${peer.host} dropped for ${ms / 60000} min: ${e.message}`);
   }
 
-  // a block that just validated and connected goes to disk, as the raw bytes it came as
-  #keep(block) { this.store?.append(Buffer.from(this.k.codec.encode('Block', block))); }
+  // Write to disk whatever validated blocks the file doesn't have yet. Going by height means a write
+  // that failed (a full disk) is made good by the next one, and leaves no gap.
+  #keep() {
+    if (!this.store) return;
+    for (let h = this.store.ends.length; h <= this.chain.height; h++) this.store.append(Buffer.from(this.k.codec.encode('Block', this.chain.blocks[h])));
+  }
 }

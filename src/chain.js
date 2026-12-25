@@ -2,6 +2,14 @@
 // unspent coins, and the indexes the API needs (txid -> where it is, address -> txids). The coins
 // each block spent are kept too, so a reorg undoes only the blocks above the fork.
 
+// A coinbase that commits to witness data must carry the 32-byte reserved value (BIP141). Without this
+// check a peer could strip the coinbase's witness: the block hash doesn't cover it.
+const witnessReserved = ({ transactions: [cb] }) => {
+  if (!cb.outputs.some((o) => o.scriptPubKey.startsWith('6a24aa21a9ed') && o.scriptPubKey.length >= 76)) return true;
+  const w = cb.witness?.[0];
+  return w?.length === 1 && w[0].length === 64;
+};
+
 export class Chain {
   constructor(k) {
     this.k = k;
@@ -48,8 +56,30 @@ export class Chain {
     const sv = k.blocks.validateBlockStructure(block);
     const cv = k.blocks.validateBlockContext(block, { height, utxo: this.utxo, mtp: k.headers.medianTimePast(window) });
     const bad = [...hv.results, ...sv.results, ...cv.results].filter((r) => r.ok === false);
+    // The engine also serves nodes with only part of the coin set, so it skips (ok: null) what it can't
+    // look up. We hold every coin: one that isn't here doesn't exist or is spent.
+    if (cv.spending.valueUnresolved || cv.spending.unverified) bad.push({ error: 'bad-txns-inputs-missingorspent' });
+    if (!this.#timeLocksMet(block, k.headers.medianTimePast(window))) bad.push({ error: 'bad-txns-nonfinal' });
+    if (!witnessReserved(block)) bad.push({ error: 'bad-witness-nonce-size' });
     if (bad.length) throw new Error(`block ${height} ${hash.slice(0, 16)}… invalid: ${bad.map((r) => r.error || r.rule).join(', ')}`);
     return hash;
+  }
+
+  // BIP68 time-based relative locks, which the engine skips: a coin's time is the median time past of the
+  // block before the one that made it, and the lock counts in units of 512 s (Core's CalculateSequenceLocks).
+  #timeLocksMet(block, mtp) {
+    const made = new Set(); // made earlier in this block, so as old as its parent
+    for (const [n, tx] of block.transactions.entries()) {
+      if (n > 0 && tx.version >>> 0 >= 2) for (const { prevout, sequence } of tx.inputs) {
+        if (sequence & 0x80000000 || !(sequence & 0x00400000)) continue;
+        const at = made.has(prevout.txid) ? this.blocks.length : this.utxo.get(`${prevout.txid}:${prevout.vout}`)?.height;
+        if (at == null) continue; // a missing coin: already refused
+        const before = Math.max(at, 1);
+        if (this.k.headers.medianTimePast(this.headers.slice(Math.max(0, before - 11), before)) + (sequence & 0xffff) * 512 > mtp) return false;
+      }
+      made.add(this.k.codec.txid(tx));
+    }
+    return true;
   }
 
   // add a block that is known to be valid here
@@ -103,11 +133,15 @@ export class Chain {
 
   // Check headers that follow height `fork` (proof of work, difficulty, times, links) before anything
   // is downloaded or any work is counted. Throws on the first bad one.
-  checkHeaders(fork, hdrs) {
+  checkHeaders(fork, hdrs, now = Math.floor(Date.now() / 1000)) {
     const prevContext = this.headers.slice(Math.max(0, fork - 10), fork + 1);
-    const bad = this.k.headers.validateChain(hdrs, { startHeight: fork + 1, prevContext, chainAt: (h) => (h <= fork ? this.headers[h] : null) })
+    const bad = this.k.headers.validateChain(hdrs, { startHeight: fork + 1, prevContext, chainAt: (h) => (h <= fork ? this.headers[h] : null), now })
       .find((v) => v.results.some((r) => r.ok === false));
-    if (bad) throw Object.assign(new Error(`header ${bad.height} ${bad.hash.slice(0, 16)}… invalid: ${bad.results.filter((r) => r.ok === false).map((r) => r.error || r.rule).join(', ')}`), { invalid: true });
+    if (!bad) return;
+    const failed = bad.results.filter((r) => r.ok === false);
+    // too far in the future is a matter of time, or of our clock, so it isn't held against the peer
+    const invalid = failed.some((r) => r.rule !== 'btc:rule-header-time-future');
+    throw Object.assign(new Error(`header ${bad.height} ${bad.hash.slice(0, 16)}… ${invalid ? 'invalid' : 'refused for now'}: ${failed.map((r) => r.error || r.rule).join(', ')}`), { invalid });
   }
 
   #push(block, hash) {
