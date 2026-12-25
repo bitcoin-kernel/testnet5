@@ -11,8 +11,8 @@ Testnet5 is new and small: a few thousand blocks, almost all of them coinbases, 
   - The network tip comes from Nostr: a signed NIP-333 headers event (kind 33333, `d=tbtc5`), published by `tools/publish-nip333.js` from a validated window of the last 12 headers. The tab checks the signature, the pinned author and every header's proof of work and links. No Bitcoin server is asked anything.
 
 - **On Node, over P2P,** from lapis and the libbitcoin nodes. It follows the tip, switching to a branch with more work when it must, keeps a mempool, relays transactions, and serves an esplora-compatible API.
-  - Genesis to tip takes about 12 s. The result equals Core's coin set and chain work.
-  - Validated blocks are kept in `data/blocks.bin` (same format as the epoch files). A restart validates them again from disk (about 7 s) and asks peers only for newer blocks.
+  - Genesis to tip took about 12 s at launch, and takes about 6.5 minutes at block 10,014 (46.5 MB). The result equals Core's coin set and chain work.
+  - Validated blocks are kept in `data/blocks.bin` (same format as the epoch files). A restart validates them again from disk (at block 10,014, about 6.5 minutes) and asks peers only for newer blocks.
   - Every API answer matched an RPC-backed esplora server.
   - A fund-agent payment broadcast through it reached Core's and libbitcoin's mempools.
 
