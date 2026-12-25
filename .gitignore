@@ -2,3 +2,4 @@ node_modules/
 *.log
 data/
 .claude/settings.local.json
+epochs/*.dat

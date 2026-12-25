@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Publish the open epoch: every block after the last sealed epoch file, as one file in the same format
-// (u32le length + raw block), plus a small JSON describing it, to an R2 bucket. The browser node fetches
+// Publish the open epoch: every block after the last sealed epoch file, as one file
+// (u32le length + raw block, repeated), plus a small JSON describing it, to an R2 bucket. The browser node fetches
 // these two after the sealed files, so it reaches the tip with one request to our bucket instead of one
 // per block to anyone's server. Uploads only when the tip has moved.
 //
