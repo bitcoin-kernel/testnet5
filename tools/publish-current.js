@@ -38,7 +38,7 @@ async function r2Keys() {
 
 async function put(name, body, type, { key, secret }) {
   // curl reads the credentials from argv of a child process (not a shell), and the body from stdin
-  const child = execFile('curl', ['-sS', '--fail', '--aws-sigv4', 'aws:amz:auto:s3', '--user', `${key}:${secret}`, '-X', 'PUT',
+  const child = execFile('curl', ['-sS', '--fail', '--max-time', '300', '--aws-sigv4', 'aws:amz:auto:s3', '--user', `${key}:${secret}`, '-X', 'PUT',
     '-H', `Content-Type: ${type}`, '-H', 'Cache-Control: public, max-age=60', '--data-binary', '@-', `${ENDPOINT}/${PREFIX}${name}`]);
   const done = new Promise((resolve, reject) => {
     let err = ''; child.stderr.on('data', (d) => { err += d; });
@@ -71,7 +71,7 @@ async function once() {
   log(`published blocks ${from}..${tip} (${file.length} bytes, ${meta.sha256.slice(0, 12)}…)`);
 }
 
-const loop = async () => { try { await once(); } catch (e) { log(`error: ${e.message}`); } };
-await loop();
+const loop = async () => { try { await once(); return EVERY; } catch (e) { log(`error: ${e.message}`); return Math.max(EVERY, 60); } }; // -> seconds to wait
+let wait = await loop();
 // one at a time: an upload can take longer than EVERY
-while (!process.argv.includes('--once')) { await new Promise((r) => setTimeout(r, EVERY * 1000)); await loop(); }
+while (!process.argv.includes('--once')) { await new Promise((r) => setTimeout(r, wait * 1000)); wait = await loop(); }

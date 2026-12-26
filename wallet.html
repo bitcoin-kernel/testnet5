@@ -198,7 +198,7 @@
 <script type="module">
   import { walletView, coinsText, parseCoins } from './src/wallet.js';
   import { planPayment, signPayment, stillWaiting, paymentTo, MAX_RATE } from './src/send.js';
-  import { NIP333, TIPS } from './src/nip333.js';
+  import { NIP333 } from './src/nip333.js';
   import { paymentEvent, paymentsIn, post, listen } from './src/nostr-tx.js';
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => Number(n).toLocaleString();
@@ -336,7 +336,7 @@
   const seen = new Set(); // every relay sends its own copy
   let early = []; // heard while blocks are still being checked
   function heard(event) {
-    if (TIPS.kinds.includes(event?.kind)) return node.announced(event); // a new block
+    if (event?.kind === 33333) return node.announced(event); // a new block
     for (const hex of paymentsIn(node.k.params.magic, event)) {
       if (seen.has(hex) || ![...owned.keys()].some((script) => hex.includes(script))) continue;
       if (seen.size > 500) seen.clear();
@@ -462,7 +462,7 @@
   function onUpdate(n) {
     const height = n.chain?.height ?? -1, top = n.target;
     if (height < 0) return;
-    listening ??= NIP333.relays.map((url) => listen(url, heard, { also: [TIPS] }));
+    listening ??= NIP333.relays.map((url) => listen(url, heard, { also: NIP333.filter ? [NIP333.filter] : [] }));
     if (!n.busy) { const list = early; early = []; list.forEach(judge); }
     if (n.progress != null) $('bar').style.width = `${n.progress * 100}%`;
     $('track').style.visibility = n.busy ? '' : 'hidden';

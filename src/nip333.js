@@ -10,7 +10,7 @@ export const NIP333 = {
 };
 
 // what to ask a relay for
-export const TIPS = { kinds: [33333], authors: [NIP333.pubkey], '#d': [NIP333.d], limit: 3 };
+NIP333.filter = { kinds: [33333], authors: [NIP333.pubkey], '#d': [NIP333.d], limit: 3 };
 
 function ask(url, timeoutMs) {
   return new Promise((resolve) => {
@@ -18,7 +18,7 @@ function ask(url, timeoutMs) {
     const finish = () => { if (done) return; done = true; clearTimeout(timer); try { ws.close(); } catch {} resolve(events); };
     const timer = setTimeout(finish, timeoutMs);
     try { ws = new WebSocket(url); } catch { return finish(); }
-    ws.onopen = () => ws.send(JSON.stringify(['REQ', 't5', TIPS]));
+    ws.onopen = () => ws.send(JSON.stringify(['REQ', 't5', NIP333.filter]));
     ws.onmessage = (m) => {
       let msg; try { msg = JSON.parse(m.data); } catch { return; }
       if (msg[0] === 'EVENT' && msg[1] === 't5') events.push(msg[2]);

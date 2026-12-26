@@ -3,10 +3,10 @@
 // engine and BIP54, so the files are transport, not trust. Validated blocks are kept in IndexedDB,
 // so a reload downloads nothing: it validates the local copy again, or with `quick` only what is new.
 //
-// Blocks after the last sealed file come the same way, as one "current" file on our R2 bucket, checked
-// again every 10 minutes, and when a page passes on an announcement from Nostr (announced); once we have most of it, only its new end is fetched. Other people's servers are asked at most once per page load, and only for the
-// network height. Blocks are never fetched one by one. The network height comes from Nostr: the signed
-// NIP-333 headers event for tbtc5, checked in the tab (src/nip333.js). No Bitcoin server is asked at all.
+// Blocks after the last sealed file come the same way, as one "current" file on our R2 bucket. We look there
+// every 10 minutes, and when a page passes on an announcement from Nostr (announced); once we have most of it,
+// only its new end is fetched. Blocks are never fetched one by one. The network height comes from Nostr: the
+// signed NIP-333 headers event for tbtc5, checked in the tab (src/nip333.js). No Bitcoin server is asked at all.
 // the same commit as in package-lock.json (test/browser-engine.test.js)
 const ENGINE = 'https://cdn.jsdelivr.net/gh/bitcoin-desktop/schema@0e409c38ce4171ace38e3f508f2200f8f083e803';
 const { createKernel } = await import(`${ENGINE}/codec/kernel.js`);
@@ -179,13 +179,13 @@ export class BrowserNode {
   async checkTip() {
     try {
       const t = await nostrTip(this.k, verifyNostrEvent);
-      if (t) this.#tipIs(t);
+      if (t && t.tip >= (this.networkTip ?? 0)) this.#tipIs(t); // a slow answer can be older than an announcement
     } catch (e) { this.log(`nostr: ${e.message}`); }
   }
 
   // Blocks after the last sealed epoch, from one file on our bucket. Only fetched when it has blocks we lack.
   async tail() {
-    const meta = await json(new URL('current.json', CURRENT), { cache: 'no-cache' });
+    const meta = await json(new URL('current.json', CURRENT), { cache: 'no-cache', signal: AbortSignal.timeout(30000) }); // an answer that never comes would hold up every later look
     this.currentTo = meta.to;
     if (meta.to <= this.chain.height) return;
     if (meta.from > this.chain.height + 1) throw new Error(`current.json starts at ${meta.from}; we are at ${this.chain.height}`);
@@ -204,7 +204,7 @@ export class BrowserNode {
   }
 
   async #wholeFile(meta) {
-    const buf = new Uint8Array(await (await fetch(new URL(meta.file, CURRENT), { cache: 'no-cache' })).arrayBuffer());
+    const buf = new Uint8Array(await (await fetch(new URL(meta.file, CURRENT), { cache: 'no-cache', signal: AbortSignal.timeout(600000) })).arrayBuffer());
     const digest = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', buf)));
     return digest === meta.sha256 ? { from: meta.from, blocks: splitBlocks(buf, this.k.params.magic).map(hex) } : {};
   }
@@ -217,7 +217,7 @@ export class BrowserNode {
     for (let h = meta.from; h < height; h++) at += 4 + this.sizes[h];
     if (height < meta.from || !(at < meta.bytes)) return null;
     try {
-      const r = await fetch(new URL(meta.file, CURRENT), { cache: 'no-store', headers: { Range: `bytes=${at}-${meta.bytes - 1}` } });
+      const r = await fetch(new URL(meta.file, CURRENT), { cache: 'no-store', signal: AbortSignal.timeout(600000), headers: { Range: `bytes=${at}-${meta.bytes - 1}` } });
       if (r.status !== 206) { r.body?.cancel(); return null; }
       const blocks = splitBlocks(new Uint8Array(await r.arrayBuffer()), params.magic).map(hex);
       return blocks.length === meta.to - height + 1 && codec.blockHash(codec.decode('BlockHeader', blocks[0].slice(0, 160))) === tip ? { from: height, blocks } : null;
