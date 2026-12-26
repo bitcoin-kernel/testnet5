@@ -9,13 +9,16 @@ export const NIP333 = {
   relays: ['wss://relay.primal.net', 'wss://purplerelay.com', 'wss://nostr.stakey.net'],
 };
 
+// what to ask a relay for
+export const TIPS = { kinds: [33333], authors: [NIP333.pubkey], '#d': [NIP333.d], limit: 3 };
+
 function ask(url, timeoutMs) {
   return new Promise((resolve) => {
     let ws, done = false; const events = [];
     const finish = () => { if (done) return; done = true; clearTimeout(timer); try { ws.close(); } catch {} resolve(events); };
     const timer = setTimeout(finish, timeoutMs);
     try { ws = new WebSocket(url); } catch { return finish(); }
-    ws.onopen = () => ws.send(JSON.stringify(['REQ', 't5', { kinds: [33333], authors: [NIP333.pubkey], '#d': [NIP333.d], limit: 3 }]));
+    ws.onopen = () => ws.send(JSON.stringify(['REQ', 't5', TIPS]));
     ws.onmessage = (m) => {
       let msg; try { msg = JSON.parse(m.data); } catch { return; }
       if (msg[0] === 'EVENT' && msg[1] === 't5') events.push(msg[2]);
@@ -31,16 +34,17 @@ export async function nostrTip(k, verifyNostrEvent, { timeoutMs = 6000 } = {}) {
   const ok = new Map(); // event id -> { result, relays }
   for (const { e, r } of answers.flat()) {
     if (ok.has(e.id)) { ok.get(e.id).relays.add(r); continue; }
-    const result = check(k, verifyNostrEvent, e);
+    const result = tipIn(k, verifyNostrEvent, e);
     if (result) ok.set(e.id, { result, relays: new Set([r]) });
   }
   const best = [...ok.values()].sort((a, b) => b.result.tip - a.result.tip || b.result.created_at - a.result.created_at)[0];
   return best ? { ...best.result, relays: best.relays.size } : null;
 }
 
-function check(k, verifyNostrEvent, e) {
+// one event -> { tip, hash, … }, or null when it doesn't check out
+export function tipIn(k, verifyNostrEvent, e) {
   try {
-    if (e.kind !== 33333 || e.pubkey !== NIP333.pubkey) return null;
+    if (e?.kind !== 33333 || e.pubkey !== NIP333.pubkey) return null;
     if (!e.tags.some((t) => t[0] === 'd' && t[1] === NIP333.d)) return null;
     if (e.created_at > Date.now() / 1000 + 600) return null; // dated in the future: refused
     if (!verifyNostrEvent(e)) return null;

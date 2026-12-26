@@ -4,7 +4,7 @@
 // these two after the sealed files, so it reaches the tip with one request to our bucket instead of one
 // per block to anyone's server. Uploads only when the tip has moved.
 //
-//   node tools/publish-current.js [--every 600] [--once] [--rpc …] [--cookie …]
+//   node tools/publish-current.js [--every 10] [--once] [--rpc …] [--cookie …]
 //
 // R2 keys come from ~/.aws/credentials [r2] and are never printed. Bucket and paths below.
 import { readFile } from 'node:fs/promises';
@@ -16,7 +16,7 @@ const run = promisify(execFile);
 const arg = (name, dflt) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : dflt; };
 const RPC = arg('--rpc', 'http://127.0.0.1:18352');
 const COOKIE = arg('--cookie', `${process.env.HOME}/testnet5-rehearsal/data/testnet5/.cookie`);
-const EVERY = Number(arg('--every', 600));
+const EVERY = Number(arg('--every', 10));
 const ENDPOINT = 'https://d705ea401fbfa0d91735b26b0d1aa69d.r2.cloudflarestorage.com/assumeutxo';
 const PREFIX = 'testnet5/';
 export const PUBLIC = 'https://pub-8cae8bad22cf4f44b22188af9b1c0064.r2.dev/testnet5/';
@@ -73,4 +73,5 @@ async function once() {
 
 const loop = async () => { try { await once(); } catch (e) { log(`error: ${e.message}`); } };
 await loop();
-if (!process.argv.includes('--once')) setInterval(loop, EVERY * 1000);
+// one at a time: an upload can take longer than EVERY
+while (!process.argv.includes('--once')) { await new Promise((r) => setTimeout(r, EVERY * 1000)); await loop(); }
