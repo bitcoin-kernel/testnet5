@@ -174,7 +174,7 @@
       <div class="amt"><input id="want" inputmode="decimal" autocomplete="off" placeholder="0"><span>tBTC5</span></div>
       <button class="wide" id="copylink" style="margin-top:10px">Copy payment link</button>
       <p class="mut" id="wantnote" style="margin-top:10px"></p>
-      <div class="set" style="text-align:left"><div><b>Your Nostr name</b><small id="npub"></small></div><button class="small" id="copynpub">Copy npub</button><button class="small" id="copydid">Copy DID</button></div>
+      <div class="set" style="text-align:left"><div><b>Nostr name</b><small id="npub"></small></div><button class="small" id="copynpub">Copy npub</button><button class="small" id="copydid">Copy DID</button></div>
     </div>
     <p class="mut" style="text-align:center">Test coins only. A payment sent through Nostr shows under Wallet within seconds, and counts once it is mined.</p>
   </section>
@@ -280,7 +280,7 @@
     localStorage.setItem(CHOSEN, key.name);
     const { tb1p, xonly } = ring.info(key.priv);
     me = { priv: key.priv, address: tb1p, script: `5120${xonly}` };
-    $('address').replaceChildren(fours(tb1p)); const npub = npubOf(xonly); $('npub').textContent = `${npub.slice(0, 12)}…${npub.slice(-6)}`;
+    $('address').replaceChildren(fours(tb1p)); const npub = npubOf(xonly); $('npub').textContent = `${npub.slice(0, 9)}…${npub.slice(-4)}`;
     $('name').textContent = key.name; $('brief').textContent = `${tb1p.slice(0, 10)}…${tb1p.slice(-6)}`;
     $('keys').replaceChildren(...keys.map((k) => new Option(k.name, k.name, false, k.name === key.name)));
     $('keys').hidden = keys.length < 2;
