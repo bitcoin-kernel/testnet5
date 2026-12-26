@@ -197,18 +197,19 @@
 <script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
 <script type="module">
   import { walletView, coinsText, parseCoins } from './src/wallet.js';
-  import { planPayment, signPayment, stillWaiting, MAX_RATE } from './src/send.js';
+  import { planPayment, signPayment, stillWaiting, paymentTo, MAX_RATE } from './src/send.js';
   import { NIP333 } from './src/nip333.js';
-  import { paymentEvent, post } from './src/nostr-tx.js';
+  import { paymentEvent, paymentsIn, post, listen } from './src/nostr-tx.js';
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => Number(n).toLocaleString();
   const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
   const CHOSEN = 'testnet5-wallet-key'; // the name of the key in use; the keys themselves are in the keyring
   const SENT = 'testnet5-wallet-sent'; // payments signed here and not mined yet: [{ from, txid, hex, to, amount, fee, inputs }]
+  const COMING = 'testnet5-wallet-coming'; // payments to a key here, heard of on Nostr: [{ to, hex, at }]
   const SETTINGS = 'testnet5-wallet-settings'; // { full: check every signature, via, rate, saved: [addresses whose key was backed up] }
   const NODE = 'http://127.0.0.1:3497'; // `node src/node.js --api 3497`
   const BLOCK_10000 = '000000000000001197a0b1f32456b5e51ff3da376b80dd45008e5774b203d427'; // for fast loading
-  let ring, node, me, api, schnorr, plan, all = false, drawn = 0, listed = '', pause;
+  let ring, node, me, api, schnorr, plan, all = false, drawn = 0, listed = '', pause, listening;
   const open = new Set(); // the rows of the activity list that are unfolded
 
   const stored = (key, ok, other) => { try { const v = JSON.parse(localStorage.getItem(key)); return ok(v) ? v : other; } catch { return other; } };
@@ -287,23 +288,25 @@
     const v = walletView(chain, me.address, me.script);
     if (!node.busy) { const was = waiting(), left = stillWaiting(chain, was); if (left.length < was.length) { keep(left); say(''); } }
     const mine = waiting().filter((p) => p.from === me.address), out = mine.reduce((s, p) => s + p.amount + p.fee, 0);
+    const coming = comingIn(chain), due = coming.reduce((s, p) => s + p.amount, 0);
     $('value').textContent = coinsText(v.value);
     $('detail').textContent = [node.busy ? `So far, up to block ${fmt(chain.height)}` : '', v.value > v.spendable ? `${coinsText(v.value - v.spendable)} in block rewards still waiting` : '',
-      out ? `${coinsText(out)} on its way out` : '', !node.busy && node.assumedTo != null ? `Signatures checked only after block ${fmt(node.assumedTo)}` : ''].filter(Boolean).join(' · ');
+      out ? `${coinsText(out)} on its way out` : '', due ? `${coinsText(due)} on its way in` : '', !node.busy && node.assumedTo != null ? `Signatures checked only after block ${fmt(node.assumedTo)}` : ''].filter(Boolean).join(' · ');
     $('review').disabled = $('all').disabled = node.busy;
     preview();
-    const next = JSON.stringify([me.address, mine, v.history, v.txs, node.busy]);
+    const next = JSON.stringify([me.address, mine, coming.map((p) => p.txid), v.history, v.txs, node.busy]);
     if (next === listed) return; // or an unfolded row would be rebuilt under the pointer
     listed = next;
-    $('waiting').replaceChildren(...mine.map(waitingRow));
+    $('waiting').replaceChildren(...mine.map(waitingRow), ...coming.map((p) => activity({ id: p.txid, cls: 'wait', what: 'On its way in', when: 'Not in a block yet', sats: p.amount,
+      more: [el('small', { textContent: 'Seen on Nostr, and its signatures are valid. The sender can still replace it until it is in a block.' })] })));
     $('rows').replaceChildren(...v.history.map((h) => activity({ id: h.txid, cls: h.delta > 0 ? 'in' : '', what: h.coinbase ? 'Block reward' : h.delta < 0 ? 'Sent' : 'Received', sats: h.delta,
       when: `${new Date(h.time * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', ...(new Date(h.time * 1000).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })}${h.wait ? ` · spendable in ${h.wait} blocks` : ''}`, more: [el('small', { textContent: `In block ${fmt(h.height)}` })] })));
-    $('none').hidden = v.txs + mine.length > 0 && v.txs <= v.history.length;
+    $('none').hidden = v.txs + mine.length + coming.length > 0 && v.txs <= v.history.length;
     $('none').textContent = v.txs ? `The latest ${v.history.length} of ${fmt(v.txs)}.` : node.busy ? 'Nothing yet; still checking blocks.' : 'Nothing yet. Your address is under Receive.';
   }
 
   function activity({ id, cls, what, when, sats, more = [] }) {
-    const icon = el('span', { className: 'ic' }); icon.innerHTML = `<svg class="i" viewBox="0 0 24 24"><use href="#i-${cls === 'in' ? 'in' : 'out'}"/></svg>`;
+    const icon = el('span', { className: 'ic' }); icon.innerHTML = `<svg class="i" viewBox="0 0 24 24"><use href="#i-${sats > 0 ? 'in' : 'out'}"/></svg>`;
     const row = el('details', { className: `tx ${cls}`, open: open.has(id) },
       el('summary', {}, icon, el('div', {}, el('b', { textContent: what }), el('small', { textContent: when })), el('strong', { textContent: `${sats > 0 ? '+' : '−'}${coinsText(Math.abs(sats))}` })),
       el('div', { className: 'more' }, ...more, el('div', { className: 'code', textContent: id })));
@@ -320,6 +323,28 @@
     button('Forget', () => { keep(waiting().filter((x) => x.txid !== p.txid)); draw(); say('Forgotten here, and its coins can be used again. If it already went out, it can still be mined.'); });
     return activity({ id: p.txid, cls: 'wait', what: 'Sending', when: 'Waiting to be mined', sats: -(p.amount + p.fee),
       more: [el('small', { textContent: `${coinsText(p.amount)} to ${p.to}, fee ${coinsText(p.fee)}`, style: 'overflow-wrap:anywhere' }), row] });
+  }
+
+  // ---- payments on their way in ----
+  // The relays pass on everyone's payments and don't keep them. Which ones are ours is worked out here, so
+  // no relay learns the address. Kept for a day, in case they are mined late or the page is opened again.
+  const heardOf = () => stored(COMING, Array.isArray, []).filter((p) => Date.now() - p?.at < 86400000);
+  function heard(event) {
+    for (const hex of paymentsIn(node.k.params.magic, event)) {
+      if (!me || hex.length > 40000 || !hex.includes(me.script) || heardOf().some((p) => p.hex === hex)) continue;
+      localStorage.setItem(COMING, JSON.stringify([...heardOf(), { to: me.address, hex, at: Date.now() }].slice(-20)));
+      draw();
+    }
+  }
+  // the ones that hold on this chain, newest first; of two that spend the same coin, only the newer
+  function comingIn(chain) {
+    const used = new Set(), out = [];
+    if (!node.busy) for (const { to, hex } of heardOf().reverse()) {
+      const p = to === me.address && paymentTo(chain, hex, me.script);
+      if (!p || p.inputs.some((i) => used.has(i))) continue;
+      p.inputs.forEach((i) => used.add(i)); out.push(p);
+    }
+    return out;
   }
 
   // ---- sending ----
@@ -432,6 +457,7 @@
   function onUpdate(n) {
     const height = n.chain?.height ?? -1, top = n.target;
     if (height < 0) return;
+    listening ??= NIP333.relays.map((url) => listen(url, heard));
     if (n.progress != null) $('bar').style.width = `${n.progress * 100}%`;
     $('track').style.visibility = n.busy ? '' : 'hidden';
     const assumed = n.busy || n.assumedTo == null ? '' : `, signatures only after ${fmt(n.assumedTo)}`;

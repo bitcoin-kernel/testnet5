@@ -72,3 +72,18 @@ export async function signPayment(chain, plan, priv, sign, pause = async () => {
 // Payments not mined yet: drop one only when a block has it, or has spent one of its coins another way.
 // (A coin this chain doesn't know yet proves nothing: another tab may be a block ahead.)
 export const stillWaiting = (chain, sent) => sent.filter((p) => !chain.txAt.has(p.txid) && !p.inputs.some((key) => chain.spentBy.has(key)));
+
+// A payment heard of before it is in a block: what it would pay to `script`, once its coins and signatures
+// are checked. null when it couldn't be mined on top of this chain as it is, or is that script's own payment.
+export function paymentTo(chain, hex, script) {
+  const { codec, interpreter, blocks } = chain.k, cache = {};
+  try {
+    const tx = codec.decode('Transaction', hex), inputs = tx.inputs.map(({ prevout }) => `${prevout.txid}:${prevout.vout}`);
+    const coins = inputs.map((key) => chain.utxo.get(key)?.output), sum = (list) => list.reduce((s, o) => s + o.value, 0);
+    const amount = sum(tx.outputs.filter((o) => o.scriptPubKey === script));
+    if (!amount || !coins.every((c) => c && c.scriptPubKey !== script) || !blocks.validateTransaction(tx).ok) return null;
+    if (sum(coins) - sum(tx.outputs) < codec.txVsize(tx) / 10) return null; // no node takes less than 0.1 sat/vB
+    const flags = blocks.scriptFlags(chain.height + 1);
+    return coins.every((c, i) => interpreter.verifyInput(tx, i, c, coins, flags, { cache }).ok === true) ? { txid: codec.txid(tx), amount, inputs } : null;
+  } catch { return null; }
+}
