@@ -143,7 +143,8 @@
     <div class="card">
       <form id="pay">
         <h2>Send tBTC5</h2>
-        <label class="f" for="to">To</label><input id="to" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="tb1…, npub1… or did:nostr:…">
+        <label class="f" for="to">To</label><input id="to" list="people" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="tb1…, npub1… or did:nostr:…">
+        <datalist id="people"></datalist>
         <label class="f" for="amount">Amount</label>
         <div class="amt"><input id="amount" inputmode="decimal" autocomplete="off" placeholder="0"><span>tBTC5</span><button type="button" class="link" id="all" disabled>Send all</button></div>
         <table class="sum"><tbody>
@@ -155,6 +156,7 @@
       <div id="confirm" hidden>
         <h2>Check the payment</h2>
         <table class="sum"><tbody id="sum"></tbody></table>
+        <label class="f" for="call">Your name for them, if you like</label><input id="call" style="width:100%" autocomplete="off" maxlength="60" placeholder="Only you see it">
         <p class="mut" id="named" style="margin:12px 0" hidden>To spend it, they open this wallet with that Nostr key.</p>
         <button class="main wide" id="go">Send now</button>
         <button class="wide" id="back" style="margin-top:10px">Back</button>
@@ -201,6 +203,7 @@
       <div class="set"><label for="usual"><b>Usual fee</b><small>sat/vB, for new payments</small></label><input class="rate" id="usual" inputmode="decimal"></div>
       <p class="err" id="seterr" role="alert" hidden></p>
     </div>
+    <div class="card" id="known" hidden><h2>People</h2><p class="mut">Names you typed, kept only in this browser. Change one when you pay them again.</p><div id="list"></div></div>
   </section>
 </main>
 
@@ -209,6 +212,7 @@
 
 <script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
 <script type="module">
+  import { isPerson, byName, byAddress, rename } from './src/people.js';
   import { nostrKey, npubOf, didOf } from './src/nostr-name.js';
   import { walletView, coinsText, parseCoins, requestText, parseRequest } from './src/wallet.js';
   import { planPayment, signPayment, stillWaiting, paymentTo, MAX_RATE } from './src/send.js';
@@ -220,6 +224,7 @@
   const CHOSEN = 'testnet5-wallet-key'; // the name of the key in use; the keys themselves are in the keyring
   const SENT = 'testnet5-wallet-sent'; // payments signed here and not mined yet: [{ from, txid, hex, to, amount, fee, inputs }]
   const COMING = 'testnet5-wallet-coming'; // payments to a key here, heard of on Nostr: [{ to, txid, amount, inputs, at }]
+  const PEOPLE = 'testnet5-wallet-people'; // names typed here for people paid: see src/people.js
   const SETTINGS = 'testnet5-wallet-settings'; // { full: check every signature, via, rate, saved: [addresses whose key was backed up] }
   const NODE = 'http://127.0.0.1:3497'; // `node src/node.js --api 3497`
   const BLOCK_10000 = '000000000000001197a0b1f32456b5e51ff3da376b80dd45008e5774b203d427'; // for fast loading
@@ -268,7 +273,7 @@
   addEventListener('pagehide', hideKey); // or the browser's Back button could bring the page back with the key on it
   addEventListener('pagehide', () => { listening?.forEach((stop) => stop()); listening = null; });
   addEventListener('pageshow', () => { if (node) onUpdate(node); }); // back again: listen again
-  addEventListener('storage', (ev) => { if (ev.key === SETTINGS) drawSettings(); if (me) draw(); }); // changed in another tab
+  addEventListener('storage', (ev) => { if (ev.key === SETTINGS) drawSettings(); if (ev.key === PEOPLE) drawPeople(); if (me) draw(); }); // changed in another tab
   document.addEventListener('click', (ev) => { if (ev.target.closest?.('a[href^="#"]')) say(''); });
 
   // ---- keys ----
@@ -336,12 +341,12 @@
       out ? `${coinsText(out)} on its way out` : '', dueSum ? `${coinsText(dueSum)} on its way in` : '', !node.busy && node.assumedTo != null ? `Signatures checked only after block ${fmt(node.assumedTo)}` : ''].filter(Boolean).join(' · ');
     $('review').disabled = $('all').disabled = node.busy;
     preview();
-    const next = JSON.stringify([me.address, mine, due.map((p) => p.txid), v.history, v.txs, node.busy]);
+    const known = people(), next = JSON.stringify([known, me.address, mine, due.map((p) => p.txid), v.history, v.txs, node.busy]);
     if (next === listed) return; // or an unfolded row would be rebuilt under the pointer
     listed = next;
     $('waiting').replaceChildren(...mine.map(waitingRow), ...due.map((p) => activity({ id: p.txid, cls: 'wait', what: 'On its way in', when: 'Not in a block yet', sats: p.amount,
       more: [el('small', { textContent: 'Seen on Nostr, and its signatures are valid. The sender can still replace it until it is in a block.' })] })));
-    $('rows').replaceChildren(...v.history.map((h) => activity({ id: h.txid, cls: h.delta > 0 ? 'in' : '', what: h.coinbase ? 'Block reward' : h.delta < 0 ? 'Sent' : 'Received', sats: h.delta,
+    $('rows').replaceChildren(...v.history.map((h) => activity({ id: h.txid, cls: h.delta > 0 ? 'in' : '', what: h.coinbase ? 'Block reward' : h.delta < 0 ? knownAs('Sent', h.to, known) : 'Received', sats: h.delta,
       when: `${new Date(h.time * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', ...(new Date(h.time * 1000).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })}${h.wait ? ` · spendable in ${h.wait} blocks` : ''}`, more: [el('small', { textContent: `In block ${fmt(h.height)}` })] })));
     $('none').hidden = v.txs + mine.length + due.length > 0 && v.txs <= v.history.length;
     $('none').textContent = v.txs ? `The latest ${v.history.length} of ${fmt(v.txs)}.` : node.busy ? 'Nothing yet; still checking blocks.' : 'Nothing yet. Your address is under Receive.';
@@ -363,7 +368,7 @@
     button('Use my own node', again(handOver));
     button('Copy signed payment', async (b) => { try { await navigator.clipboard.writeText(p.hex); b.textContent = 'Copied'; } catch { row.after(el('div', { className: 'code', textContent: p.hex })); } });
     button('Forget', () => { keep(waiting().filter((x) => x.txid !== p.txid)); draw(); say('Forgotten here, and its coins can be used again. If it already went out, it can still be mined.'); });
-    return activity({ id: p.txid, cls: 'wait', what: 'Sending', when: 'Waiting to be mined', sats: -(p.amount + p.fee),
+    return activity({ id: p.txid, cls: 'wait', what: knownAs('Sending', [p.to]), when: 'Waiting to be mined', sats: -(p.amount + p.fee),
       more: [el('small', { textContent: `${coinsText(p.amount)} to ${p.to}, fee ${coinsText(p.fee)}`, style: 'overflow-wrap:anywhere' }), row] });
   }
 
@@ -391,6 +396,16 @@
   }
 
   // ---- sending ----
+  const people = () => stored(PEOPLE, Array.isArray, []).filter(isPerson);
+  const knownAs = (what, addresses, list = people()) => { const p = addresses.length === 1 && byAddress(list, addresses[0]); return p ? `${what} to ${p.name}` : what; };
+  function drawPeople() {
+    const list = people();
+    $('people').replaceChildren(...list.map((p) => el('option', { value: p.name })));
+    $('known').hidden = !list.length;
+    $('list').replaceChildren(...list.map((p) => el('div', { className: 'set' }, el('div', {}, el('b', { textContent: p.name }), el('small', { textContent: p.as })),
+      el('button', { className: 'small', textContent: 'Remove', ariaLabel: `Remove ${p.name}`, onclick: () => { savePeople(rename(people(), '', p.address)); } }))));
+  }
+  function savePeople(list) { localStorage.setItem(PEOPLE, JSON.stringify(list)); drawPeople(); if (me) draw(); }
   const waiting = () => stored(SENT, Array.isArray, []);
   const keep = (list) => localStorage.setItem(SENT, JSON.stringify(list));
   function form() { plan = null; $('pay').hidden = false; $('confirm').hidden = true; problem('senderr'); }
@@ -398,11 +413,11 @@
 
   function planned() {
     if (node.busy) throw new Error('please wait until every block is checked');
-    const name = $('to').value.trim(), key = nostrKey(name), to = key ? node.k.script.classify(`5120${key}`).address : name; // first: it warns about a secret key
+    const typed = $('to').value.trim(), direct = nostrKey(typed) || api.addressToScript(typed, node.k.params), name = direct ? typed : byName(people(), typed)?.as ?? typed, key = nostrKey(name), to = key ? node.k.script.classify(`5120${key}`).address : /^TB1/.test(name) ? name.toLowerCase() : name; // first: it warns about a secret key
     const amount = all ? null : parseCoins($('amount').value);
     if (amount === null && !all) throw new Error('type an amount like 0.5, with a dot');
     const p = planPayment(node.chain, { ...me, to, amount, rate: Number($('rate').value), locked: new Set(waiting().flatMap((w) => w.inputs)) }, api.addressToScript);
-    return key ? { ...p, name, npub: npubOf(key) } : p;
+    return key ? { ...p, as: name, name, npub: npubOf(key) } : { ...p, as: name };
   }
 
   // The fee and total while typing. What is wrong with the form is said only when it is asked for.
@@ -416,7 +431,8 @@
     problem('senderr'); say('');
     try {
       plan = planned();
-      const rows = [['Pay', coinsText(plan.amount)], ...(plan.name ? [['To', el('span', { style: 'overflow-wrap:anywhere' }, plan.name)], ...(/npub1/i.test(plan.name) ? [] : [['As an npub', el('span', { style: 'overflow-wrap:anywhere' }, plan.npub)]]), ['Its address', fours(plan.to)]] : [['To', fours(plan.to)]]), ['Fee', coinsText(plan.fee)], ['Leaves your wallet', coinsText(plan.amount + plan.fee)]];
+      const who = byAddress(people(), plan.to); $('call').value = $('call').defaultValue = who?.name ?? '';
+      const rows = [['Pay', coinsText(plan.amount)], ...(who ? [['To', who.name]] : []), ...(plan.name ? [[who ? 'On Nostr' : 'To', el('span', { style: 'overflow-wrap:anywhere' }, plan.name)], ...(/npub1/i.test(plan.name) ? [] : [['As an npub', el('span', { style: 'overflow-wrap:anywhere' }, plan.npub)]]), ['Its address', fours(plan.to)]] : [[who ? 'Address' : 'To', fours(plan.to)]]), ['Fee', coinsText(plan.fee)], ['Leaves your wallet', coinsText(plan.amount + plan.fee)]];
       if (plan.change) rows.push(['Comes back as change', coinsText(plan.change)]);
       rows.push(['Coins used', fmt(plan.inputs.length)]);
       $('sum').replaceChildren(...rows.map((r) => el('tr', {}, ...r.map((x) => el('td', {}, x)))));
@@ -429,6 +445,8 @@
   async function send() {
     const now = plan, key = me.priv, way = settings().via === 'node' ? handOver : overNostr;
     let told;
+    // only when it was changed here: another tab may have changed it since
+    if ($('call').value !== $('call').defaultValue) try { savePeople(rename(people(), $('call').value, now.to, now.as)); } catch (e) { return problem('senderr', e); }
     $('go').disabled = $('back').disabled = true; problem('senderr'); $('go').textContent = 'Signing and checking…';
     try {
       const { txid, hex } = await signPayment(node.chain, now, key, (hash, priv) => schnorr.sign(hash, priv), () => new Promise((r) => setTimeout(r)));
@@ -517,7 +535,7 @@
     if (!n.busy || Date.now() - drawn > 2000) draw();
   }
 
-  drawSettings(); empty();
+  drawSettings(); drawPeople(); empty();
   try {
     // this code handles the key: pinned to a commit (it loads the noble library from esm.sh by version)
     ring = await import('https://cdn.jsdelivr.net/gh/melvincarvalho/keyring@4723d2a001d9fe3328995b75514aed3e8752cd3f/keyring.js');

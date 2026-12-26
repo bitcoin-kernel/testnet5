@@ -18,7 +18,7 @@ export const dustOf = (script) => 3 * (9 + script.length / 2 + (/^(00|5120)/.tes
 // -> { from, to, amount, fee, change, inputs, outputs }
 export function planPayment(chain, { address, script, to, amount, rate, locked = new Set() }, addressToScript) {
   const dest = addressToScript(to, chain.k.params);
-  if (!dest || !PAYABLE.test(dest)) throw new Error('that is not a testnet address, npub or did:nostr name this wallet can pay');
+  if (!dest || !PAYABLE.test(dest)) throw new Error('that is not a testnet address, npub, did:nostr name or a name you saved');
   if (!(rate >= 1 && rate <= MAX_RATE)) throw new Error(`the fee rate must be from 1 to ${MAX_RATE} sat/vB`);
   if (amount !== null && !(Number.isSafeInteger(amount) && amount >= dustOf(dest))) throw new Error(`the smallest payment is ${dustOf(dest)} sats`);
   const fee = (n, scripts) => Math.ceil(Math.ceil(weightOf(n, scripts) / 4) * rate);
