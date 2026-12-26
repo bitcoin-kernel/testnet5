@@ -34,12 +34,13 @@ test('a reply: only a signed one for a payment sent here; a yes always wins', wi
   for (const bad of [{ ...good, content: 'changed' }, await replyOf(true, '', now, 'cd'.repeat(60)), signEvent({ ...good }, '06'.repeat(32)), { kind: 1 }]) assert.equal(await pay.answered(bad), null);
   assert.equal(reply(), undefined);
   assert.equal(await pay.answered(good), 't1'); assert.deepEqual(reply(), { ok: false, why: 'a fee', at: now });
-  await pay.answered(await replyOf(true, '', now)); assert.equal(reply().ok, true); // in the same second
+  await pay.answered(await replyOf(false, 'newer', now + 2)); await pay.answered(await replyOf(false, 'older', now + 1)); assert.equal(reply().why, 'newer');
+  await pay.answered(await replyOf(true, '', now + 2)); assert.equal(reply().ok, true); // in the same second
   await pay.answered(await replyOf(false, 'later', now + 5)); assert.equal(reply().ok, true);
 }));
 
 test('through Nostr: how many relays took it, or what a node said meanwhile', withReplyKey(async () => {
-  let takes, during = () => {};
+  const was = globalThis.WebSocket; let takes, during = () => {};
   globalThis.WebSocket = class { constructor(url) { this.url = url; queueMicrotask(() => this.onopen()); } async send(s) { await during(); const [, e] = JSON.parse(s); assert.ok(verifyNostrEvent(e)); this.onmessage?.({ data: JSON.stringify(['OK', e.id, takes.includes(this.url)]) }); } close() {} };
   const { pay, store } = setup(), p = store.sent()[1];
   takes = ['a', 'c']; assert.match((await pay.overNostr(p)).text, /^Handed to 2 of 3 /);
@@ -47,6 +48,7 @@ test('through Nostr: how many relays took it, or what a node said meanwhile', wi
   const no = await replyOf(false, 'too low'); during = () => pay.answered(no);
   assert.match((await pay.overNostr(p)).text, /refused it: too low/);
   const again = await pay.overNostr(p); assert.match(again.text, /^No Nostr relay/); assert.equal(again.before, now); // an old reply is not news
+  globalThis.WebSocket = was;
 }));
 
 test('to my own node: taken, already there, refused, or no answer', async () => {
@@ -70,4 +72,9 @@ test('a payment heard of: kept once, and replaced by another one of the same coi
   assert.equal(pay.incoming(chain, one, owned)[0].known, true); assert.equal(store.coming().length, 1);
   pay.incoming(chain, two, owned); assert.deepEqual(store.coming().map((p) => p.amount), [2e8]);
   assert.deepEqual(pay.incoming(chain, HEX, owned), []);
+  // one payment to two keys here: both are kept
+  const other = wallet('0b'.repeat(32)), plan = planPayment(chain, { ...from, to: to.address, amount: 3e8, rate: 5 }, addressToScript);
+  plan.outputs[0].value = 1e8; plan.outputs.push({ value: 2e8, scriptPubKey: other.script });
+  pay.incoming(chain, (await signPayment(chain, plan, from.priv, sign)).hex, new Map([...owned, [other.script, other.address]]));
+  assert.deepEqual(store.coming().map((p) => [p.to, p.amount]), [[to.address, 1e8], [other.address, 2e8]]);
 });

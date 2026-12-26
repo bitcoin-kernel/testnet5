@@ -50,6 +50,11 @@ test('wallet.html', { skip: !CHROME && 'no Chrome or Chromium here' }, async (t)
   const press = (text) => run(`[...$('waiting').querySelectorAll('button')].find((b) => b.textContent === '${text}').click()`);
   const step = steps(t, page);
   try {
+    await step('a file that does not load: the page says that it stopped', async () => {
+      await page.call('Network.enable'); await page.call('Network.setBlockedURLs', { urls: ['*/src/people.js*'] });
+      await page.go(`${s.origin}/wallet.html`); await until("/^Stopped: /.test($('sendnote').textContent) && !$('sendnote').hidden");
+      await page.call('Network.setBlockedURLs', { urls: [] }); await page.call('Network.disable');
+    });
     await page.go(`${s.origin}/wallet.html`);
 
     await step('a new key; a bad one is refused', async () => {

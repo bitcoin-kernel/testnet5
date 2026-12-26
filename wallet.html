@@ -231,13 +231,18 @@
   "./src/payments.js": "./src/payments.js?v=c894a12813",
   "./src/people.js": "./src/people.js?v=e3f2929134",
   "./src/send.js": "./src/send.js?v=c2d3daf1f4",
-  "./src/wallet-page.js": "./src/wallet-page.js?v=2f9a89c247",
+  "./src/wallet-page.js": "./src/wallet-page.js?v=1f44899b09",
   "./src/wallet-store.js": "./src/wallet-store.js?v=b06e2bd543",
   "./src/wallet.js": "./src/wallet.js?v=6d37ccb0bc"
  }
 }</script>
 <script type="module">
-  import('./src/wallet-page.js').catch((e) => { document.getElementById('short').textContent = 'Stopped'; document.getElementById('state').textContent = `Stopped: ${e.message}`; });
+  // import(), not <script src>: only an import follows the map above, with its versions
+  import('./src/wallet-page.js').catch((e) => {
+    document.getElementById('short').textContent = 'Stopped';
+    for (const id of ['state', 'sendnote']) document.getElementById(id).textContent = `Stopped: ${e.message}`;
+    document.getElementById('sendnote').hidden = false;
+  });
 </script>
 </body>
 </html>

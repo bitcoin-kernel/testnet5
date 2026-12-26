@@ -166,7 +166,7 @@ let early = []; // heard while blocks are still being checked
 function heard(event) {
   if (event?.kind === 33333) return node.announced(event); // a new block
   if (event?.kind === REPLY.kind) return onReply(event);
-  for (const hex of paymentsIn(node.k.params.magic, event)) {
+  for (const hex of paymentsIn(TESTNET5.magic, event)) {
     if (seen.has(hex) || ![...owned.keys()].some((script) => hex.includes(script))) continue;
     if (seen.size > 500) seen.clear();
     seen.add(hex);
