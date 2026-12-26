@@ -1,7 +1,7 @@
 // The testnet5 node in a browser tab. Blocks come in bulk, as sealed epoch files (one per completed
 // difficulty period), listed in epochs/index.json; the tab validates every block with the bitcoin-kernel
 // engine and BIP54, so the files are transport, not trust. Validated blocks are kept in IndexedDB,
-// so a reload re-validates the local copy and downloads nothing.
+// so a reload downloads nothing: it validates the local copy again, or with `quick` only what is new.
 //
 // Blocks after the last sealed file come the same way, as one "current" file on our R2 bucket, checked
 // again every 10 minutes. Other people's servers are asked at most once per page load, and only for the
@@ -21,6 +21,9 @@ const EPOCHS = new URL('../epochs/', import.meta.url);
 // the open epoch (blocks after the last sealed file), rebuilt by tools/publish-current.js on our R2 bucket
 export const CURRENT = 'https://pub-8cae8bad22cf4f44b22188af9b1c0064.r2.dev/testnet5/';
 
+// What counts as checked: raise the number when a rule here changes, so that every browser checks its blocks again.
+const RULES = `1 ${ENGINE}`;
+
 const json = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.json(); };
 const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -32,7 +35,8 @@ export async function loadKernel() {
   return createKernel({ core, proof, script, chain, validate, network: 'btc:testnet5', overlays: [bip54(overlay)] });
 }
 
-// ---- IndexedDB: height -> raw block hex ----
+// ---- IndexedDB: height -> raw block hex, and 'checked' -> the last block this browser checked:
+// { height, hash, rules, assumed: the block hash its signatures were taken as valid up to, or null } ----
 function openDb() {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open('testnet5-node', 1);
@@ -60,8 +64,9 @@ export class BrowserNode {
   // assumeValid: a block hash. Scripts and signatures up to that block are taken as valid, as in Bitcoin
   // Core's -assumevalid; every other rule is still checked. If the chain turns out not to contain the
   // block, everything is checked again from the start, signatures too.
-  constructor({ onUpdate = () => {}, log = () => {}, assumeValid = null } = {}) {
-    Object.assign(this, { onUpdate, log, assumeValid: /^[0-9a-f]{64}$/.test(assumeValid ?? '') ? assumeValid : null });
+  // quick: don't check again what this browser checked before, under the same rules and assumption.
+  constructor({ onUpdate = () => {}, log = () => {}, assumeValid = null, quick = false } = {}) {
+    Object.assign(this, { onUpdate, log, quick, leftOut: null, assumeValid: /^[0-9a-f]{64}$/.test(assumeValid ?? '') ? assumeValid : null });
     this.stats = { cached: 0, fromEpochs: 0, epochBytes: 0, bytes: 0, validateMs: 0 };
     this.networkTip = null;
   }
@@ -79,15 +84,15 @@ export class BrowserNode {
       this.currentTo ??= m.to;
       this.toCheck = epochs.reduce((sum, e) => sum + (e.to < m.from ? e.bytes : 0), m.bytes);
     }).catch(() => {});
-    // 1. the local copy, each block validated again
+    // 1. the local copy: put back as far as it was checked before, each later block validated again
     const cached = this.db ? await allCached(this.db) : [];
-    let h = 0;
+    let h = this.quick ? await this.#putBack(cached, cached.checked) : 0;
     for (; h < cached.length && cached[h]; h++) {
       try { this.#connect(cached[h], h); } catch (e) { this.log(`cached block ${h} dropped: ${e.message}`); break; }
       this.stats.cached++;
       await this.#breathe();
     }
-    if (this.db && h < cached.length) await store(this.db, 'readwrite', (s) => s.delete(IDBKeyRange.lowerBound(h)));
+    await this.#save([], h);
     // 2. the sealed epochs we do not have yet, one file each
     const index = await sealed;
     for (const e of index.epochs) {
@@ -108,7 +113,7 @@ export class BrowserNode {
         await this.#breathe();
       }
       if (this.chain.tip !== e.lastHash) throw new Error(`epoch ${e.epoch} ends at ${this.chain.tip}, the index says ${e.lastHash}`);
-      if (this.db) await store(this.db, 'readwrite', (s) => { for (const [height, b] of batch) s.put(b, height); });
+      await this.#save(batch);
     }
     // 3. the open epoch, then again every 10 minutes
     await this.tail();
@@ -127,14 +132,14 @@ export class BrowserNode {
   #startAgain() {
     this.log('the assumed block is not in this chain: checking everything');
     clearInterval(this.timer);
-    Object.assign(this, { assumeValid: null, stats: { cached: 0, fromEpochs: 0, epochBytes: 0, bytes: 0, validateMs: 0 } });
+    Object.assign(this, { assumeValid: null, leftOut: null, stats: { cached: 0, fromEpochs: 0, epochBytes: 0, bytes: 0, validateMs: 0 } });
     return this.start();
   }
 
   // signatures are being left out: the first load hasn't come to the assumed block yet
   get skipping() { return this.busy && this.assumedAway; }
-  // the height of the assumed block, once we have it
-  get assumedTo() { return this.chain?.byHash.get(this.assumeValid) ?? null; }
+  // signatures were left out up to this height; null when none were
+  get assumedTo() { return this.chain?.byHash.get(this.leftOut) ?? null; }
 
   // The height being worked towards: the furthest one the files or Nostr tell of.
   get target() { return Math.max(this.networkTip ?? 0, this.currentTo ?? 0); }
@@ -170,7 +175,7 @@ export class BrowserNode {
       batch.push([height, blocks[i]]);
       await this.#breathe();
     }
-    if (this.db) await store(this.db, 'readwrite', (s) => { for (const [height, b] of batch) s.put(b, height); });
+    await this.#save(batch);
     this.log(`current: validated to ${this.chain.height}`);
   }
 
@@ -192,16 +197,50 @@ export class BrowserNode {
     const { switched, error } = this.chain.reorg(fork, blocks.slice(fork + 1 - from, ours + 11 - from).map((b) => codec.decode('Block', b)));
     if (!switched) { if (error) throw error; return false; }
     this.log(`reorg: our blocks from ${fork + 1} to ${ours} were replaced`);
-    if (this.db) await store(this.db, 'readwrite', (s) => {
-      s.delete(IDBKeyRange.lowerBound(fork + 1));
-      for (let h = fork + 1; h <= this.chain.height; h++) s.put(blocks[h - from], h);
-    });
+    await this.#save(blocks.slice(fork + 1 - from, this.chain.height + 1 - from).map((b, i) => [fork + 1 + i, b]), fork + 1);
     return true;
   }
+
+  // Blocks checked before go back without being checked again. -> the height to go on from: 0 when there is
+  // nothing to go by, or when they don't lead to the block that was noted.
+  async #putBack(cached, checked) {
+    if (checked?.rules !== RULES || (checked.assumed !== null && checked.assumed !== this.assumeValid)) return 0;
+    try {
+      for (let h = 0; h <= checked.height; h++) {
+        const block = this.k.codec.decode('Block', cached[h]);
+        if (h === 0) this.chain.setGenesis(block); else this.chain.restore(block);
+        this.stats.bytes += cached[h].length / 2;
+        await this.#breathe();
+      }
+      if (this.chain.tip !== checked.hash) throw new Error(`they end at ${this.chain.tip}`);
+      this.leftOut = checked.assumed;
+      this.stats.cached = checked.height + 1;
+      return checked.height + 1;
+    } catch (e) {
+      this.log(`stored blocks are not as they were checked, checking them again: ${e.message}`);
+      this.chain.reset(); this.stats.bytes = 0;
+      return 0;
+    }
+  }
+
+  // Store checked blocks ([height, hex] pairs) and note how far we are; dropFrom: first drop what is stored from there on.
+  async #save(batch, dropFrom = null) {
+    if (!this.db) return;
+    const { height, tip: hash } = this.chain;
+    await store(this.db, 'readwrite', (s) => {
+      if (dropFrom !== null) s.delete(IDBKeyRange.bound(dropFrom, Infinity));
+      for (const [h, b] of batch) s.put(b, h);
+      if (height >= 0) s.put({ height, hash, rules: RULES, assumed: this.leftOut }, 'checked');
+    });
+  }
+
+  // Check every stored block again on the next load.
+  async forget() { if (this.db) await store(this.db, 'readwrite', (s) => s.delete('checked')); }
 
   #connect(blockHex, height) {
     const t0 = performance.now();
     const block = this.k.codec.decode('Block', blockHex);
+    if (this.skipping) this.leftOut = this.assumeValid;
     if (height === 0) this.chain.setGenesis(block); else this.chain.connect(block, { scripts: !this.skipping });
     this.stats.bytes += blockHex.length / 2;
     this.stats.validateMs += performance.now() - t0;

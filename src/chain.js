@@ -13,6 +13,7 @@ const witnessReserved = ({ transactions: [cb] }) => {
 export class Chain {
   constructor(k) {
     this.k = k;
+    this.addresses = new Map(); // scriptPubKey -> address, or null: most come up more than once
     this.reset();
   }
 
@@ -47,6 +48,14 @@ export class Chain {
     let hash;
     try { hash = this.#validate(block, scripts); } catch (e) { throw Object.assign(e, { invalid: true }); } // a block that breaks a check is no better than one that fails it
     this.#attach(block, hash);
+  }
+
+  // Put back a block that was checked before. Only what ties it to the chain is looked at (its link to the
+  // tip and its transactions' merkle root), so a run of these is right when the last hash is the one expected.
+  restore(block) {
+    const { codec } = this.k, { header, transactions } = block, txids = transactions.map((tx) => codec.txid(tx));
+    if (header.prevBlockHash !== this.tip || codec.merkleRoot(txids) !== header.merkleRoot) throw new Error(`block ${this.blocks.length} is not the one that was checked`);
+    this.#attach(block, codec.blockHash(header), txids);
   }
 
   #validate(block, scripts) {
@@ -88,13 +97,13 @@ export class Chain {
   }
 
   // add a block that is known to be valid here
-  #attach(block, hash) {
+  #attach(block, hash, txids) {
     const height = this.blocks.length, spent = [];
     for (const tx of block.transactions.slice(1)) for (const i of tx.inputs) {
       const key = `${i.prevout.txid}:${i.prevout.vout}`, coin = this.utxo.get(key);
       if (coin) spent.push([key, coin]); // a coin made in this same block is not there yet, and needs no undo
     }
-    this.#index(block, height);
+    this.#index(block, height, txids);
     this.k.blocks.applyBlock(this.utxo, block, height);
     this.#push(block, hash);
     this.undo[height] = spent;
@@ -165,10 +174,9 @@ export class Chain {
     this.work += this.k.headers.work(block.header);
   }
 
-  #index(block, height) {
-    const k = this.k;
+  #index(block, height, txids = block.transactions.map((tx) => this.k.codec.txid(tx))) {
     block.transactions.forEach((tx, index) => {
-      const txid = k.codec.txid(tx);
+      const txid = txids[index];
       this.txAt.set(txid, { height, index });
       if (index > 0) tx.inputs.forEach((inp, vin) => {
         const key = `${inp.prevout.txid}:${inp.prevout.vout}`;
@@ -187,7 +195,11 @@ export class Chain {
 
   #untouch(addr, txid) { const s = this.byAddr.get(addr); if (s?.delete(txid) && !s.size) this.byAddr.delete(addr); }
 
-  addressOf(spk) { try { return this.k.script.classify(spk).address; } catch { return null; } }
+  addressOf(spk) {
+    let a = this.addresses.get(spk);
+    if (a === undefined) { try { a = this.k.script.classify(spk).address ?? null; } catch { a = null; } this.addresses.set(spk, a); }
+    return a;
+  }
 
   tx(txid) { const at = this.txAt.get(txid); return at ? { ...at, tx: this.blocks[at.height].transactions[at.index] } : null; }
 
