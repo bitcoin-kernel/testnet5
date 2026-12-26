@@ -78,7 +78,9 @@ A key file holds a Nostr key as 64 hex digits and must be readable only by you.
 | `src/` | the chain, P2P, API and wallet code; `src/browser.js` is the node in a tab |
 | `src/wallet-page.js`, `src/notice.js` | the only wallet code that touches the page; `wallet.js`, `send.js`, `payments.js` and `wallet-store.js` don't |
 | `src/network.js` | which network this is: its name in the schema, and its relays, keys and file addresses. The shared code is handed these |
-| `src/bip54.js`, `src/bip54.jsonld` | testnet5's parameters and the BIP54 rules, as an overlay on the engine |
+| `src/testnet5.jsonld` | testnet5 itself, as data: first block, difficulty, port, and BIP54 from block 1 |
+| `src/bip54.js`, `src/bip54.jsonld` | the BIP54 rules, for any network that uses them |
+| `src/overlays.js` | puts these on top of the engine, as `network.js` asks |
 | `tools/` | publishing: sealed files, `current.bin`, the tip on Nostr, payments from Nostr |
 | `epochs/` | the list of sealed files, and the first three |
 

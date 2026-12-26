@@ -1,6 +1,6 @@
 // The node in a browser tab, for the network it is handed (see network.js). Blocks come in bulk, as sealed epoch files (one per completed
 // difficulty period), listed in epochs/index.json; the tab validates every block with the bitcoin-kernel
-// engine and BIP54, so the files are transport, not trust. Validated blocks are kept in IndexedDB,
+// engine and the network's overlays, so the files are transport, not trust. Validated blocks are kept in IndexedDB,
 // so a reload downloads only what is new. With `quick` that is also all it validates; without, everything again.
 //
 // Blocks after the last sealed file come the same way, as one "current" file on our R2 bucket. We look there
@@ -10,7 +10,7 @@
 // the same commit as in package-lock.json (test/browser-engine.test.js)
 const ENGINE = 'https://cdn.jsdelivr.net/gh/bitcoin-desktop/schema@0e409c38ce4171ace38e3f508f2200f8f083e803';
 const { createKernel } = await import(`${ENGINE}/codec/kernel.js`);
-const { bip54 } = await import('./bip54.js');
+const { complete, overlaysOf } = await import('./overlays.js');
 const { Chain } = await import('./chain.js');
 const { nostrTip, tipIn } = await import('./nip333.js');
 const { splitBlocks } = await import('./epoch-file.js');
@@ -27,10 +27,10 @@ const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0'))
 
 export async function loadKernel(network) {
   const s = (p) => json(`${ENGINE}/${p}`);
-  const [core, proof, script, chain, validate, overlay] = await Promise.all([
+  const [core, proof, script, chain, validate, overlays] = await Promise.all([
     s('schema/core.jsonld'), s('schema/proof.jsonld'), s('schema/script.jsonld'), s('schema/chain.jsonld'), s('schema/validate.jsonld'),
-    network.bip54 ? json(import.meta.resolve('./bip54.jsonld')) : null]);
-  return createKernel({ core, proof, script, chain, validate, network: network.id, overlays: overlay ? [bip54(overlay)] : [] });
+    overlaysOf(network.overlays, json)]);
+  return complete(createKernel({ core, proof, script, chain, validate, network: network.id, overlays }));
 }
 
 // ---- IndexedDB: height -> raw block hex, and 'checked' -> the last block this browser checked:

@@ -6,14 +6,14 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createKernel } from '@bitcoin-desktop/schema/codec/kernel.js';
 import { sigOpCount, spentSigOps } from '../src/bip54.js';
-import { loadBip54 } from '../src/kernel.js';
+import { loadOverlays } from '../src/kernel.js';
 
 const load = async (p) => JSON.parse(await readFile(new URL(import.meta.resolve('@bitcoin-desktop/schema/' + p)), 'utf8'));
 const fixture = (f) => readFile(new URL(`./fixtures/${f}`, import.meta.url), 'utf8');
 const k = createKernel({
   core: await load('schema/core.jsonld'), proof: await load('schema/proof.jsonld'), script: await load('schema/script.jsonld'),
   chain: await load('schema/chain.jsonld'), validate: await load('schema/validate.jsonld'),
-  network: 'btc:testnet5', overlays: [await loadBip54()],
+  network: 'btc:testnet5', overlays: await loadOverlays(['testnet5', 'bip54']),
 });
 const parse = (hex) => k.script.parse(hex);
 
