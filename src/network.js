@@ -4,8 +4,7 @@
 export const NETWORK = {
   id: 'btc:testnet5',
   name: 'testnet5', // what the pages keep in a browser is stored under this name: with another one, keys and payments would seem gone
-  short: 'tbtc5', // on Nostr and in file names
-  coin: 'tBTC5',
+  short: 'tbtc5', // its coin, and what it is called on Nostr and in file names
   agent: '/bitcoin-kernel-testnet5:0.0.1/', // what the node calls itself, to peers and in attestations
   bip54: true, // load the BIP54 rules (bip54.js); a network without them must not, or they would apply there too
   page: 'https://bitcoin-kernel.com/testnet5/', // where these pages are, with the list of sealed files (epochs/index.json)

@@ -50,7 +50,7 @@
   <line x1="800" y1="236" x2="1120" y2="236" stroke="#e6ebe2"/>
 
   <text x="828" y="282" font-family="DejaVu Sans Mono, monospace" font-size="13" font-weight="700" fill="#5d685f" letter-spacing="1.5">BALANCE</text>
-  <text x="828" y="334" font-size="50" font-weight="700" fill="#17211b" letter-spacing="-2">1.5 <tspan font-size="22" fill="#5d685f" letter-spacing="-0.5">tBTC5</tspan></text>
+  <text x="828" y="334" font-size="50" font-weight="700" fill="#17211b" letter-spacing="-2">1.5 <tspan font-size="22" fill="#5d685f" letter-spacing="-0.5">tbtc5</tspan></text>
   <line x1="828" y1="362" x2="1092" y2="362" stroke="#e6ebe2"/>
 
   <text x="828" y="400" font-size="19" fill="#17211b">Received</text>

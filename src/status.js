@@ -62,7 +62,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     let s; try { const r = await fetch(`${api}/status`); if (!r.ok) throw new Error(`HTTP ${r.status}`); s = await r.json(); }
     catch (e) { console.error(`no status from ${api}: ${e.message}`); if (!every) process.exit(1); return; }
     if (every && process.stdout.isTTY) process.stdout.write('\x1b[2J\x1b[H');
-    console.log(json ? JSON.stringify(s, null, 2) : render(s, NETWORK.coin));
+    console.log(json ? JSON.stringify(s, null, 2) : render(s, NETWORK.short));
   };
   await once();
   if (every > 0) setInterval(once, every * 1000);
