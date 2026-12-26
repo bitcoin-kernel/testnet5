@@ -162,8 +162,12 @@
       <div class="qr" id="qr" role="img" aria-label="Your address as a QR code" hidden></div>
       <div class="code" id="address"></div>
       <button class="main wide" id="copy">Copy address</button>
+      <label class="f" for="want" style="text-align:left">Ask for an amount, if you like</label>
+      <div class="amt"><input id="want" inputmode="decimal" autocomplete="off" placeholder="0"><span>tBTC5</span></div>
+      <button class="wide" id="copylink" style="margin-top:10px">Copy payment link</button>
+      <p class="mut" id="wantnote" style="margin-top:10px"></p>
     </div>
-    <p class="mut" style="text-align:center">Test coins only. A payment shows up here once it is mined and published.</p>
+    <p class="mut" style="text-align:center">Test coins only. A payment sent through Nostr shows under Wallet within seconds, and counts once it is mined.</p>
   </section>
 
   <section data-tab="settings" hidden>
@@ -196,7 +200,7 @@
 
 <script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
 <script type="module">
-  import { walletView, coinsText, parseCoins } from './src/wallet.js';
+  import { walletView, coinsText, parseCoins, requestText, parseRequest } from './src/wallet.js';
   import { planPayment, signPayment, stillWaiting, paymentTo, MAX_RATE } from './src/send.js';
   import { NIP333 } from './src/nip333.js';
   import { paymentEvent, paymentsIn, post, listen } from './src/nostr-tx.js';
@@ -209,7 +213,7 @@
   const SETTINGS = 'testnet5-wallet-settings'; // { full: check every signature, via, rate, saved: [addresses whose key was backed up] }
   const NODE = 'http://127.0.0.1:3497'; // `node src/node.js --api 3497`
   const BLOCK_10000 = '000000000000001197a0b1f32456b5e51ff3da376b80dd45008e5774b203d427'; // for fast loading
-  let ring, node, me, api, schnorr, plan, all = false, drawn = 0, listed = '', pause, listening, owned = new Map(); // owned: script -> address, for every key here
+  let ring, node, me, api, schnorr, plan, all = false, drawn = 0, listed = '', pause, listening, request, owned = new Map(); // owned: script -> address, for every key here
   const open = new Set(); // the rows of the activity list that are unfolded
 
   const stored = (key, ok, other) => { try { const v = JSON.parse(localStorage.getItem(key)); return ok(v) ? v : other; } catch { return other; } };
@@ -223,13 +227,29 @@
   // ---- tabs ----
   const TABS = ['wallet', 'send', 'receive', 'settings'];
   function show() {
+    // a payment link: wallet.html#bitcoin:<address>?amount=… (after the #, so it isn't sent to the web server)
+    const raw = location.hash.slice(1); let link = raw, bad = false;
+    try { link = decodeURIComponent(raw); } catch {}
+    if (/^bitcoin:/i.test(link)) { // as it is, or encoded as a whole: some programs do that
+      const r = parseRequest(raw) ?? parseRequest(link);
+      if (r) request = r; else bad = true;
+      if (me || bad) history.replaceState(null, '', r ? '#send' : '#wallet'); // without a key it stays, so a reload keeps it
+    }
     const want = location.hash.slice(1), tab = !me || want === 'add' ? 'add' : TABS.includes(want) ? want : 'wallet';
     $('tabs').hidden = !me;
     for (const s of document.querySelectorAll('[data-tab]')) s.hidden = s.dataset.tab !== tab;
     for (const a of $('tabs').children) { if (a.hash === `#${tab}`) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
-    $('keytitle').textContent = me ? 'Add a key' : 'Your testnet5 wallet';
+    $('keytitle').textContent = me ? 'Add a key' : request ? 'First, a key to pay with' : 'Your testnet5 wallet';
     if (tab !== 'settings') hideKey();
     if (tab !== 'add') $('key').value = '';
+    if (bad) say('This payment link can’t be read. Ask for a new one, or for the address and the amount.');
+    if (me && request && !$('back').disabled) { form(); empty(); fill(request); request = null; say(FROMLINK); } // while a payment goes out, it waits
+  }
+  const FROMLINK = 'Filled in from a payment link. Nothing is sent until you review it: make sure it came from who you want to pay.';
+  function fill({ to, sats }) {
+    $('to').value = to;
+    if (sats) $('amount').value = coinsText(sats).replaceAll(',', ''); else if (all) $('amount').value = '';
+    all = false; preview();
   }
   const go = (tab) => { if (location.hash !== `#${tab}`) history.pushState(null, '', `#${tab}`); show(); scrollTo(0, 0); };
   addEventListener('hashchange', show);
@@ -265,12 +285,18 @@
       ring.add(name, priv);
       if (ring.get(name)?.priv !== priv) throw new Error('this browser did not keep the key');
     }
-    choose(name); go('wallet');
+    const asked = request; if (asked) history.replaceState(null, '', '#send'); // or Back would fill it in again
+    choose(name); go(asked ? 'send' : 'wallet');
   }
 
+  // The address, or a request when an amount is typed. The link opens this page with the Send form filled in.
+  const wanted = () => parseCoins($('want').value) || null;
+  const payLink = () => `${location.origin}${location.pathname}#${requestText(me.address, wanted())}`;
   function drawQr() {
+    const sats = wanted();
+    $('wantnote').textContent = sats ? `The QR code and the link ask for ${coinsText(sats)}.` : $('want').value.trim() ? 'Type an amount like 0.5, with a dot.' : '';
     if (!globalThis.qrcode) return; // it is an extra: without it there is still the address
-    const q = globalThis.qrcode(0, 'M'); q.addData(me.address.toUpperCase(), 'Alphanumeric'); q.make();
+    const q = globalThis.qrcode(0, 'M'); if (sats) q.addData(requestText(me.address, sats)); else q.addData(me.address.toUpperCase(), 'Alphanumeric'); q.make();
     const n = q.getModuleCount(); let d = '';
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`;
     $('qr').innerHTML = `<svg viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges"><path fill="#17211b" d="${d}"/></svg>`;
@@ -388,6 +414,7 @@
 
   async function send() {
     const now = plan, key = me.priv, way = settings().via === 'node' ? handOver : overNostr;
+    let told;
     $('go').disabled = $('back').disabled = true; problem('senderr'); $('go').textContent = 'Signing and checking…';
     try {
       const { txid, hex } = await signPayment(node.chain, now, key, (hash, priv) => schnorr.sign(hash, priv), () => new Promise((r) => setTimeout(r)));
@@ -397,10 +424,11 @@
       const p = { from: now.from.address, txid, hex, to: now.to, amount: now.amount, fee: now.fee, inputs: now.inputs.map((i) => i.key) };
       keep([...before, p]); // before it goes out, so its coins are never used twice
       $('go').textContent = 'Sending…';
-      const text = await way(p);
-      form(); empty(); draw(); go('wallet'); say(text);
-    } catch (e) { form(); go('send'); problem('senderr', e); }
+      told = await way(p);
+      form(); empty(); draw(); go('wallet'); say(told);
+    } catch (e) { told = e.message; form(); go('send'); problem('senderr', e); }
     $('go').disabled = $('back').disabled = false; $('go').textContent = 'Send now';
+    if (request) { go('send'); say(`The payment before this one: ${told.replaceAll('below', 'under Wallet')} The form is now filled in from the link you opened. Nothing more is sent until you review it.`); }
   }
 
   // Give a signed payment to the Nostr relays, for a node that listens there. -> what to tell the person.
@@ -440,7 +468,7 @@
   };
 
   $('pay').onsubmit = (ev) => { ev.preventDefault(); review(); };
-  $('pay').oninput = (ev) => { if (ev.target === $('amount')) all = false; problem('senderr'); preview(); };
+  $('pay').oninput = (ev) => { if (ev.target === $('amount')) all = false; const r = ev.target === $('to') && parseRequest($('to').value); if (r) { fill(r); say(''); } problem('senderr'); preview(); };
   $('all').onclick = () => { all = true; problem('senderr'); try { planned(); } catch (e) { all = false; problem('senderr', e); } preview(); };
   $('back').onclick = form;
   $('go').onclick = send;
@@ -449,10 +477,12 @@
   $('import').onsubmit = (ev) => { ev.preventDefault(); try { addKey($('key').value); $('key').value = ''; $('import').hidden = true; } catch (e) { problem('err', e); } };
   $('another').onclick = () => go('add');
   $('keys').onchange = () => choose($('keys').value);
-  $('copy').onclick = async () => {
-    try { await navigator.clipboard.writeText(me.address); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Select it and copy'; }
-    setTimeout(() => { $('copy').textContent = 'Copy address'; }, 1500);
-  };
+  const copy = (id, label, text, no) => { $(id).onclick = async () => {
+    try { await navigator.clipboard.writeText(text()); $(id).textContent = 'Copied'; } catch { $(id).textContent = no; }
+    setTimeout(() => { $(id).textContent = label; }, 1500);
+  }; };
+  copy('copy', 'Copy address', () => me.address, 'Select it and copy'); copy('copylink', 'Copy payment link', payLink, 'The browser did not allow it');
+  $('want').oninput = drawQr;
   $('show').onclick = () => { if ($('backup').hidden) askKey(); else hideKey(); };
   $('backnow').onclick = () => { go('settings'); askKey(); };
   $('reveal').onclick = () => { $('sure').hidden = true; $('secret').textContent = me.priv; $('shown').hidden = false; };
