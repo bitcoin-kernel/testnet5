@@ -1,11 +1,12 @@
 // Names for people you pay, typed by yourself and kept in this browser: [{ name, address, as }], where `as` is
 // what you paid: an address, npub or did:nostr name. These functions only work on such a list.
-const plain = (name) => String(name).normalize('NFKC').trim().replace(/\s+/g, ' ');
+const plain = (name) => String(name).normalize('NFKC').replace(/\p{Cf}/gu, '').trim().replace(/\s+/g, ' ');
+// (invisible characters are left out: they would make two names look the same)
 const same = (a, b) => plain(a).toLowerCase() === plain(b).toLowerCase();
 
 export const isPerson = (p) => [p?.name, p?.address, p?.as].every((x) => typeof x === 'string' && x);
 export const byName = (people, name) => people.find((p) => same(p.name, name));
-export const byAddress = (people, addresses) => people.find((p) => addresses.includes(p.address));
+export const byAddress = (people, address) => people.find((p) => p.address === address);
 
 // Give the owner of `address` this name, or none when it is empty. -> the new list; throws when the name can't be used
 export function rename(people, name, address, as) {

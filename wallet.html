@@ -397,7 +397,7 @@
 
   // ---- sending ----
   const people = () => stored(PEOPLE, Array.isArray, []).filter(isPerson);
-  const knownAs = (what, addresses, list = people()) => { const p = byAddress(list, addresses); return p ? `${what} to ${p.name}` : what; };
+  const knownAs = (what, addresses, list = people()) => { const p = addresses.length === 1 && byAddress(list, addresses[0]); return p ? `${what} to ${p.name}` : what; };
   function drawPeople() {
     const list = people();
     $('people').replaceChildren(...list.map((p) => el('option', { value: p.name })));
@@ -413,7 +413,7 @@
 
   function planned() {
     if (node.busy) throw new Error('please wait until every block is checked');
-    const typed = $('to').value.trim(), name = byName(people(), typed)?.as ?? typed, key = nostrKey(name), to = key ? node.k.script.classify(`5120${key}`).address : name; // first: it warns about a secret key
+    const typed = $('to').value.trim(), direct = nostrKey(typed) || api.addressToScript(typed, node.k.params), name = direct ? typed : byName(people(), typed)?.as ?? typed, key = nostrKey(name), to = key ? node.k.script.classify(`5120${key}`).address : /^TB1/.test(name) ? name.toLowerCase() : name; // first: it warns about a secret key
     const amount = all ? null : parseCoins($('amount').value);
     if (amount === null && !all) throw new Error('type an amount like 0.5, with a dot');
     const p = planPayment(node.chain, { ...me, to, amount, rate: Number($('rate').value), locked: new Set(waiting().flatMap((w) => w.inputs)) }, api.addressToScript);
@@ -431,7 +431,7 @@
     problem('senderr'); say('');
     try {
       plan = planned();
-      const who = byAddress(people(), [plan.to]); $('call').value = who?.name ?? '';
+      const who = byAddress(people(), plan.to); $('call').value = $('call').defaultValue = who?.name ?? '';
       const rows = [['Pay', coinsText(plan.amount)], ...(who ? [['To', who.name]] : []), ...(plan.name ? [[who ? 'On Nostr' : 'To', el('span', { style: 'overflow-wrap:anywhere' }, plan.name)], ...(/npub1/i.test(plan.name) ? [] : [['As an npub', el('span', { style: 'overflow-wrap:anywhere' }, plan.npub)]]), ['Its address', fours(plan.to)]] : [[who ? 'Address' : 'To', fours(plan.to)]]), ['Fee', coinsText(plan.fee)], ['Leaves your wallet', coinsText(plan.amount + plan.fee)]];
       if (plan.change) rows.push(['Comes back as change', coinsText(plan.change)]);
       rows.push(['Coins used', fmt(plan.inputs.length)]);
@@ -445,7 +445,8 @@
   async function send() {
     const now = plan, key = me.priv, way = settings().via === 'node' ? handOver : overNostr;
     let told;
-    try { savePeople(rename(people(), $('call').value, now.to, now.as)); } catch (e) { return problem('senderr', e); }
+    // only when it was changed here: another tab may have changed it since
+    if ($('call').value !== $('call').defaultValue) try { savePeople(rename(people(), $('call').value, now.to, now.as)); } catch (e) { return problem('senderr', e); }
     $('go').disabled = $('back').disabled = true; problem('senderr'); $('go').textContent = 'Signing and checking…';
     try {
       const { txid, hex } = await signPayment(node.chain, now, key, (hash, priv) => schnorr.sign(hash, priv), () => new Promise((r) => setTimeout(r)));
