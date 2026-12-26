@@ -45,7 +45,7 @@ A first visit to the node page downloads about 47 MB and takes about 2.5 minutes
 
 ## The node
 
-- Validated blocks are kept in `data/blocks.bin`. A restart checks them all again, which takes about 6.5 minutes at block 10,000, and then asks peers for newer ones.
+- Validated blocks are kept in `data/blocks.bin`. A restart checks them again and then asks peers for newer ones. Scripts and signatures it checked before are left out, so this takes about 20 seconds at block 10,000. After a change of the engine or the rules everything is checked again, as with `--full`.
 - It switches to a branch with more work when there is one.
 - A payment enters its mempool only if its coins exist, its scripts and signatures are valid and it pays at least 0.1 sat/vB.
 - All unspent coins are held in memory. That works because the chain is small.
