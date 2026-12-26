@@ -11,23 +11,15 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { rpcBatch } from '../src/core-rpc.js';
 
 const run = promisify(execFile);
 const arg = (name, dflt) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : dflt; };
-const RPC = arg('--rpc', 'http://127.0.0.1:18352');
-const COOKIE = arg('--cookie', `${process.env.HOME}/testnet5-rehearsal/data/testnet5/.cookie`);
 const EVERY = Number(arg('--every', 10));
 const ENDPOINT = 'https://d705ea401fbfa0d91735b26b0d1aa69d.r2.cloudflarestorage.com/assumeutxo';
 const PREFIX = 'testnet5/';
 export const PUBLIC = 'https://pub-8cae8bad22cf4f44b22188af9b1c0064.r2.dev/testnet5/';
 const log = (s) => console.log(`${new Date().toISOString().slice(11, 19)} ${s}`);
-
-async function rpcBatch(calls) {
-  const auth = 'Basic ' + Buffer.from((await readFile(COOKIE, 'utf8')).trim()).toString('base64'); // re-read: it changes on restart
-  const r = await fetch(RPC, { method: 'POST', headers: { authorization: auth, 'content-type': 'application/json' },
-    body: JSON.stringify(calls.map(([method, params], id) => ({ jsonrpc: '1.0', id, method, params }))) });
-  return (await r.json()).sort((a, b) => a.id - b.id).map((x) => { if (x.error) throw new Error(x.error.message); return x.result; });
-}
 
 async function r2Keys() {
   const text = await readFile(`${process.env.HOME}/.aws/credentials`, 'utf8');

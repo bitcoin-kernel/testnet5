@@ -12,6 +12,7 @@
 import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { loadKernel } from '../src/kernel.js';
+import { rpcBatch } from '../src/core-rpc.js';
 
 const HOME = process.env.HOME;
 const HEADERS_REPO = process.env.HEADERS_REPO ?? `${HOME}/remote/github.com/bitcoin-desktop/headers`;
@@ -32,16 +33,6 @@ if (!keyInput) { try { keyInput = execFileSync('git', ['config', 'nostr.privkey'
 if (!keyInput && !flag('dry-run')) fail(`no key: set NOSTR_PRIVKEY or git config nostr.privkey in ${KEY_REPO}`);
 const priv = keyInput ? parsePrivateKey(keyInput) : Buffer.alloc(32, 1);
 log(`publishing as ${publicKey(priv)}`);
-
-// headers from the local testnet5 node (cookie re-read each time: it changes on restart)
-const RPC = opt('rpc', 'http://127.0.0.1:18352');
-const COOKIE = opt('cookie', `${HOME}/testnet5-rehearsal/data/testnet5/.cookie`);
-async function rpcBatch(calls) {
-  const auth = 'Basic ' + Buffer.from((await readFile(COOKIE, 'utf8')).trim()).toString('base64');
-  const r = await fetch(RPC, { method: 'POST', headers: { authorization: auth, 'content-type': 'application/json' },
-    body: JSON.stringify(calls.map(([method, params], id) => ({ jsonrpc: '1.0', id, method, params }))) });
-  return (await r.json()).sort((a, b) => a.id - b.id).map((x) => { if (x.error) throw new Error(x.error.message); return x.result; });
-}
 
 const k = await loadKernel();
 

@@ -1,25 +1,16 @@
 #!/usr/bin/env node
-// Step 2: validate every testnet5 block from genesis with the bitcoin-kernel engine and the BIP54
+// Validate every testnet5 block from genesis with the bitcoin-kernel engine and the BIP54
 // overlay, keeping the whole set of unspent coins in memory, then compare it with Core's
-// gettxoutsetinfo. Blocks come from a local testnet5 node over RPC (P2P comes next).
+// gettxoutsetinfo. Blocks come from a local testnet5 node over RPC.
 //
 //   node src/check-blocks.js [--rpc http://127.0.0.1:18352] [--cookie <path>] [--to <height>]
 
 import { readFile } from 'node:fs/promises';
 import { createKernel } from '@bitcoin-desktop/schema/codec/kernel.js';
 import { loadBip54 } from './kernel.js';
+import { rpcBatch } from './core-rpc.js';
 
 const arg = (name, dflt) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : dflt; };
-const RPC = arg('--rpc', 'http://127.0.0.1:18352');
-const COOKIE = arg('--cookie', `${process.env.HOME}/testnet5-rehearsal/data/testnet5/.cookie`);
-
-const auth = 'Basic ' + Buffer.from((await readFile(COOKIE, 'utf8')).trim()).toString('base64');
-async function rpcBatch(calls) {
-  const r = await fetch(RPC, { method: 'POST', headers: { authorization: auth, 'content-type': 'application/json' },
-    body: JSON.stringify(calls.map(([method, params], id) => ({ jsonrpc: '1.0', id, method, params }))) });
-  const out = await r.json();
-  return out.sort((a, b) => a.id - b.id).map((x) => { if (x.error) throw new Error(x.error.message); return x.result; });
-}
 const rpc = async (method, ...params) => (await rpcBatch([[method, params]]))[0];
 
 const load = async (p) => JSON.parse(await readFile(new URL(import.meta.resolve('@bitcoin-desktop/schema/' + p)), 'utf8'));

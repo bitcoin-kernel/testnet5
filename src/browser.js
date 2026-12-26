@@ -31,7 +31,7 @@ export async function loadKernel() {
   const s = (p) => json(`${ENGINE}/${p}`);
   const [core, proof, script, chain, validate, overlay] = await Promise.all([
     s('schema/core.jsonld'), s('schema/proof.jsonld'), s('schema/script.jsonld'), s('schema/chain.jsonld'), s('schema/validate.jsonld'),
-    json(new URL('./bip54.jsonld', import.meta.url))]);
+    json(import.meta.resolve('./bip54.jsonld'))]);
   return createKernel({ core, proof, script, chain, validate, network: 'btc:testnet5', overlays: [bip54(overlay)] });
 }
 
