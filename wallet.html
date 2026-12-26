@@ -211,6 +211,20 @@
 </div>
 
 <script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
+<script type="importmap">{
+ "imports": {
+  "./src/bip54.js": "./src/bip54.js?v=78f7fc83e8",
+  "./src/browser.js": "./src/browser.js?v=43f106dfea",
+  "./src/chain.js": "./src/chain.js?v=55d01a1d68",
+  "./src/epoch-file.js": "./src/epoch-file.js?v=ec08250509",
+  "./src/nip333.js": "./src/nip333.js?v=1613711ba3",
+  "./src/nostr-name.js": "./src/nostr-name.js?v=2c41853760",
+  "./src/nostr-tx.js": "./src/nostr-tx.js?v=17993f0a68",
+  "./src/people.js": "./src/people.js?v=e3f2929134",
+  "./src/send.js": "./src/send.js?v=174299c795",
+  "./src/wallet.js": "./src/wallet.js?v=212429fd70"
+ }
+}</script>
 <script type="module">
   import { isPerson, byName, byAddress, rename } from './src/people.js';
   import { nostrKey, npubOf, didOf } from './src/nostr-name.js';

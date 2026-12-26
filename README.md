@@ -60,6 +60,8 @@ Point tools at it: `GITMARK_EXPLORER=http://127.0.0.1:3497`, `FUND_AGENT_TBTC5_A
 
 More: [awesome-testnet5](https://testnet4.github.io/awesome-testnet5/).
 
+After a change in `src/`, run `node tools/stamp.js`: the pages name the exact version of each file they load, so a browser never mixes a new page with old files.
+
 `BITCOIND=/path/to/bitcoind node --test test/core-blocks.test.js` gives good and bad blocks to this chain and to an offline Bitcoin Core that has BIP54, and compares the verdicts.
 
 ## Licence
