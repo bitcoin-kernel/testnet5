@@ -63,3 +63,5 @@ More: [awesome-testnet5](https://testnet4.github.io/awesome-testnet5/).
 ## Licence
 
 [AGPL-3.0](LICENSE), like the rest of bitcoin-kernel.
+
+`BITCOIND=/path/to/bitcoind node --test test/core-blocks.test.js` gives good and bad blocks to this chain and to an offline Bitcoin Core that has BIP54, and compares the verdicts.
