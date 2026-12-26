@@ -89,7 +89,7 @@
 <script>
 const API = (new URLSearchParams(location.search).get('api') || 'http://127.0.0.1:3497').replace(/\/$/, '');
 const NIP333 = { d: 'tbtc5', pubkey: 'cccccc0a8338a4aba51691f309f2f892c6c58f655a1ec3fc30522c894c166d9c',
-  relays: ['wss://nos.lol', 'wss://relay.primal.net', 'wss://nostr.mom', 'wss://nostr.oxtr.dev'] };
+  relays: ['wss://relay.primal.net', 'wss://purplerelay.com', 'wss://nostr.stakey.net'] };
 const INTERVAL = 2016, RECENT = 12;
 const $ = (id) => document.getElementById(id);
 const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) k === 'class' ? e.className = v : e.setAttribute(k, v); for (const c of kids) e.append(c ?? ''); return e; };
