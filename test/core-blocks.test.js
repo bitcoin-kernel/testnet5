@@ -77,6 +77,7 @@ test('our chain and Bitcoin Core give the same verdict on good and bad blocks', 
     const raw = hexOf(b), before = chain.height; let ours = null;
     // the bytes, as from a peer; headers first, as in Net.sync
     try { const got = codec.decode('Block', raw); chain.checkHeaders(before, [got.header], NOW); chain.connect(got); } catch (e) { ours = e.message; }
+    // (submitblock puts back a coinbase witness that is missing altogether, so that case can't be tested this way)
     const theirs = await core.rpc('submitblock', raw);
     judged++; if (want) bad++;
     if (SHOW) console.log(`${want ? 'bad ' : 'good'}  ${name}\n        Core: ${theirs ?? 'accepted'}\n        ours: ${ours?.replace(/^(block|header) \d+ [0-9a-f]+… /, '') ?? 'accepted'}`);
@@ -137,6 +138,7 @@ test('our chain and Bitcoin Core give the same verdict on good and bad blocks', 
     await one('no outputs', 'bad-txns-vout-empty', (c) => pay([c], []));
     await one('the same coin twice in one transaction', 'bad-txns-inputs-duplicate', (c) => pay([c, c], ['51']));
     await one('an output above 21 million', 'bad-txns-vout-toolarge', (c) => pay([c], [{ value: 21e14 + 1, scriptPubKey: '51' }]));
+    await one('a negative output, made up for by another', 'bad-txns-vout-negative', (c) => pay([c], [{ value: -1, scriptPubKey: '51' }, '51']));
     await one('outputs above 21 million together', 'bad-txns-txouttotal-toolarge', (c) => pay([c], [{ value: 21e14, scriptPubKey: '51' }, '51']));
     await one('an empty prevout next to a real coin', 'bad-txns-prevout-null', (c) => pay([c, { txid: NULLID, vout: SEQ }], ['51']));
     await one('pays out 1 sat more than it has', 'bad-txns-in-belowout', (c) => pay([c], [{ value: c.value + 1, scriptPubKey: '51' }]));
@@ -230,6 +232,10 @@ test('our chain and Bitcoin Core give the same verdict on good and bad blocks', 
       await counts('P2WSH does not count', null, [{ spk: p2wsh(t), witness: [t] }]);
       await counts('P2WSH in P2SH does not count', null, [{ spk: p2sh(p2wsh(t)), sig: push(p2wsh(t)), witness: [t] }]);
       const [a, b] = await coins(s, s); await good('BIP54: 5,000 in one block, 2,500 in each of two transactions', { txs: [pay([a], ['51']), pay([b], ['51'])] }); }
+    // the block's own limit is a cost of 80,000: 4 for each check, but 1 for one in a witness
+    { const s = dead(cs(100)), [a, b] = await coins(p2sh(s), p2wsh(s)); const c = [{ ...a, sig: push(s) }, { ...b, witness: [s] }];
+      await refuse('signature checks that cost 80,004, some in P2SH and in a witness', 'bad-blk-sigops', { txs: [pay(c, [cs(19876)])] });
+      await good('80,000', { txs: [pay(c, [cs(19875)])] }); }
     await refuse('BIP54: checks in new outputs do not count here, but do in the block', 'bad-blk-sigops', { txs: [pay([reward(used)], [ms(1001)])] });
 
     console.log(`${judged} blocks judged (${bad} bad), ${differ.length} different`);
