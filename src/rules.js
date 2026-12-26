@@ -10,7 +10,7 @@ const HERE = fileURLToPath(new URL('./', import.meta.url));
 
 export const ruleFiles = () => [
   ...['codec', 'schema'].flatMap((dir) => readdirSync(ENGINE + dir, { recursive: true }).filter((f) => /\.js(onld)?$/.test(f)).sort().map((f) => `${ENGINE}${dir}/${f}`)),
-  ...['bip54.js', 'bip54.jsonld', 'chain.js', 'kernel.js'].map((f) => HERE + f)];
+  ...['bip54.js', 'bip54.jsonld', 'chain.js', 'kernel.js', 'store.js'].map((f) => HERE + f)];
 
 export function rulesOf(network, files = ruleFiles()) {
   const all = createHash('sha256').update(JSON.stringify([network.id, !!network.bip54]));

@@ -1,7 +1,8 @@
 // A restart leaves out the scripts and signatures that were checked before, and nothing else (src/store.js, src/rules.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { k, genesis, hash, mine, peer, same } from './helpers/regtest.js';
@@ -22,7 +23,7 @@ async function folder(fn) {
   const dir = mkdtempSync(join(tmpdir(), 't5fast-')), path = join(dir, 'blocks.bin'), logs = [];
   const write = (blocks) => { const s = new BlockFile(path); s.load(); s.truncate(-1); for (const b of blocks) s.append(raw(b)); s.close(); };
   const note = (height, h, rules = 'r1') => writeFileSync(`${path}.checked`, JSON.stringify({ height, hash: h, rules }));
-  const start = (o = {}, rules = 'r1') => { const chain = new Chain(k), store = new BlockFile(path, { rules }), skipped = store.putOn(chain, { ...o, log: (l) => logs.push(l) }); return { chain, store, skipped }; };
+  const start = (o = {}, rules = 'r1') => { const chain = new Chain(k), store = new BlockFile(path, { rules, log: (l) => logs.push(l) }), skipped = store.putOn(chain, o); return { chain, store, skipped }; };
   try { await fn({ path, write, note, start, logs }); } finally { rmSync(dir, { recursive: true }); }
 }
 
@@ -50,6 +51,11 @@ test('everything else is still checked: a changed block is dropped, with all aft
   const { chain, store } = start(); assert.equal(chain.height, 101); assert.match(logs[0], /stored block 102 dropped/); assert.equal(store.ends.length, 102); store.close();
 }));
 
+test('everything else is still checked: a block that pays its miner too much is dropped', () => folder(({ write, note, start, logs }) => {
+  const greedy = mine(base, 1, '51', { at: 102, with: { fees: 1000 } }); // links and merkle root are right
+  write(greedy); note(102, hash(greedy[102])); const { chain, store } = start(); store.close(); assert.equal(chain.height, 101); assert.match(logs[0], /bad-cb-amount/);
+}));
+
 test('the node notes its tip after a sync and a reorg, and comes back the same', () => folder(async ({ path, write, start }) => {
   write([genesis]);
   const noted = () => JSON.parse(readFileSync(`${path}.checked`, 'utf8')), one = start();
@@ -65,6 +71,29 @@ test('no note runs ahead of the file', () => folder(({ path, write, start }) => 
   assert.ok(!existsSync(`${path}.checked`)); store.append(raw(good[102])); store.noteChecked(chain); assert.ok(existsSync(`${path}.checked`)); store.close();
 }));
 
+test('a note that cannot be written is said once, and the node goes on, to its next peer too', () => folder(async ({ path, write, start, logs }) => {
+  write([genesis]); mkdirSync(`${path}.checked.new`); // so writing it fails
+  const { chain, store } = start(), net = new Net(k, chain, { peers: [], log: () => {}, store }), silent = { ...peer('silent', good), waitFor: async () => { throw new Error('timeout'); } };
+  for (const p of [silent, peer('a', good)]) net.peers.set(p.host, p);
+  await net.sync(); assert.equal(chain.height, 103); assert.ok(!net.peers.has('silent')); store.noteChecked(chain);
+  assert.equal(logs.length, 1); assert.match(logs[0], /could not note/);
+  rmSync(`${path}.checked.new`, { recursive: true }); store.noteChecked(chain); assert.ok(existsSync(`${path}.checked`)); store.close();
+}));
+
+test('node.js: the first start checks everything, the next leaves out what was checked, --full does not', () => folder(async ({ path }) => {
+  const bytes = readFileSync(new URL('../epochs/epoch-0.bin', import.meta.url)); let at = 0;
+  for (let i = 0; i < 100; i++) at += 4 + bytes.readUInt32LE(at);
+  writeFileSync(path, bytes.subarray(0, at));
+  const run = (...more) => new Promise((done, fail) => { // no node listens on this computer's port 18353, so it stays without peers
+    const child = spawn(process.execPath, [new URL('../src/node.js', import.meta.url).pathname, '--api', '0', '--peers', '127.0.0.1', '--data', dirname(path), ...more]); let text = '';
+    for (const s of [child.stdout, child.stderr]) s.on('data', (d) => { text += d; if (/API on/.test(text)) child.kill('SIGTERM'); });
+    child.on('error', fail); child.on('exit', () => done(text));
+  });
+  const before = /up to block 99 were checked before/;
+  let text = await run(); assert.match(text, /validated 100 stored blocks/); assert.doesNotMatch(text, before);
+  assert.match(await run(), before); text = await run('--full'); assert.match(text, /validated 100/); assert.doesNotMatch(text, before);
+}));
+
 test('the fingerprint covers every file the checks use, and changes with each', () => {
   const files = ruleFiles(), seen = new Set(), look = (path) => {
     if (seen.has(path)) return; seen.add(path); assert.ok(files.includes(path), path);
@@ -74,7 +103,7 @@ test('the fingerprint covers every file the checks use, and changes with each', 
   assert.ok(seen.size > 8 && files.some((f) => f.endsWith('schema/validate.jsonld')) && files.some((f) => f.endsWith('bip54.jsonld')));
   const id = rulesOf(NETWORK), dir = mkdtempSync(join(tmpdir(), 't5rules-'));
   try {
-    assert.equal(rulesOf(NETWORK), id); assert.notEqual(rulesOf({ ...NETWORK, id: 'btc:other' }), id);
+    assert.equal(rulesOf(NETWORK), id); assert.notEqual(rulesOf({ ...NETWORK, id: 'btc:other' }), id); assert.notEqual(rulesOf({ ...NETWORK, bip54: false }), id);
     for (const [i, f] of files.entries()) { const copy = join(dir, basename(f)); copyFileSync(f, copy); assert.equal(rulesOf(NETWORK, files.with(i, copy)), id); writeFileSync(copy, readFileSync(f, 'utf8') + ' '); assert.notEqual(rulesOf(NETWORK, files.with(i, copy)), id, f); }
   } finally { rmSync(dir, { recursive: true }); }
 });
