@@ -1,68 +1,86 @@
 # bitcoin-kernel / testnet5
 
-A Bitcoin **testnet5** ([BIP95](https://github.com/bitcoin/bips/blob/master/bip-0095.md)) node in plain JavaScript, built on the [bitcoin-kernel](https://bitcoin-kernel.com/) engine.
+A Bitcoin **testnet5** ([BIP95](https://github.com/bitcoin/bips/blob/master/bip-0095.md)) node and wallet in plain JavaScript, on the [bitcoin-kernel](https://bitcoin-kernel.com/) engine. It checks every block from genesis, in a browser tab or on Node. There is no build step.
 
-Testnet5 is new and small: a few thousand blocks, almost all of them coinbases, paying about a hundred addresses. So the node needs no snapshot. It syncs from genesis, checks every rule on every block, and keeps the whole set of unspent coins in memory.
+| | |
+|---|---|
+| [Node in a tab](https://bitcoin-kernel.com/testnet5/) | downloads the chain and checks every rule on every block |
+| [Wallet](https://bitcoin-kernel.com/testnet5/wallet.html) | receives and sends, from the blocks your own tab checked |
+| Node on your machine | follows the network over P2P and serves an esplora-compatible API |
 
-**Status: all four steps working.** A node that syncs testnet5 from genesis and validates every block in full: headers, structure, scripts, and BIP54 (as an engine overlay, `src/bip54.js` + `src/bip54.jsonld`). It runs two ways:
+Test coins only: the wallet keeps its key unencrypted in the browser.
 
-- **In a browser tab:** [bitcoin-kernel.com/testnet5](https://bitcoin-kernel.com/testnet5/). Blocks arrive in bulk, never one by one. There is one sealed file per completed difficulty period, listed in `epochs/index.json` and built by `tools/build-epochs.js`. From epoch 3 on they have Bitcoin Core's block file layout (network magic, length, block). The newest blocks come as one more file, `current.bin`, which `tools/publish-current.js` rebuilds on our R2 bucket whenever the tip moves (checked every 10 seconds); a tab that has most of it already fetches only the new end. The tab checks the SHA-256 of each file it fetches whole, and validates every block. Blocks are kept in IndexedDB, with a note of the last block this browser checked. The next visit downloads only what is new. It puts the blocks up to there back without checking them again (only that they link up to that block and hold the same transactions), and checks what is new.
-  - A first visit downloads every block (about 46 MB at block 10,014) and checks them in about 2.5 minutes. Later visits take a few seconds, and there is a button to check everything again.
-  - An experiment: `wallet.html?assumevalid=<block hash>` skips scripts and signatures up to that block, like Bitcoin Core's `-assumevalid`, and checks everything else. If the chain doesn't contain the block, everything is checked. Unlike Core, it does not ask for two weeks of work on top of the block. Without it nothing is skipped.
-  - [A small wallet](https://bitcoin-kernel.com/testnet5/wallet.html) (`wallet.html`, `src/wallet.js`, `src/send.js`): make or bring a key, see its Taproot address, balance and history, and send. All of it comes from the blocks the tab validated; no server is asked about your address. Under Receive you can ask for an amount, as a QR code or a link (`wallet.html#bitcoin:<address>?amount=…`) that fills in the Send form. It can be installed like an app ("Add to Home Screen"); it needs the internet to open. You can also pay a Nostr name, `npub1…` or `did:nostr:…` ([did-nostr.com](https://did-nostr.com/)): the key is the address, so nothing is looked up. You can give people you pay a name of your own; it stays in this browser. While it is open in the background it can tell you that a payment arrives. Payments are signed and checked in the tab, then handed to Nostr relays (or, in Settings, to your own node; `src/nostr-tx.js`, kind 28333 as in nostr-protocol/nips#476). With `--key` it also tells the sender whether the node took it. The wallet also hears of each new block there, from the NIP-333 announcement, and fetches it as soon as the file has it. A node has to be listening there: `node tools/relay-payments.js` passes payments on to `node src/node.js --api 3497`. A payment to you that passes the relays while the wallet is open shows as on its way in, once its coins and signatures are checked; it counts only when it is in a block. Settings also has the key's backup and fast loading (`assumevalid` with block 10,000, on unless you switch it off; the link's `?assumevalid=` comes first). The key sits unencrypted in the browser: test coins only.
-  - The network tip comes from Nostr: a signed NIP-333 headers event (kind 33333, `d=tbtc5`), published by `tools/publish-nip333.js` from a validated window of the last 12 headers. The tab checks the signature, the pinned author and every header's proof of work and links. No Bitcoin server is asked anything.
-
-- **On Node, over P2P,** from lapis and the libbitcoin nodes. It follows the tip, switching to a branch with more work when it must, keeps a mempool, relays transactions, and serves an esplora-compatible API.
-  - Genesis to tip took about 12 s at launch, and takes about 6.5 minutes at block 10,014 (46.5 MB). The result equals Core's coin set and chain work.
-  - Validated blocks are kept in `data/blocks.bin` (each block's length, then the block). A restart validates them again from disk (at block 10,014, about 6.5 minutes) and asks peers only for newer blocks.
-  - Every API answer matched an RPC-backed esplora server.
-  - A fund-agent payment broadcast through it reached Core's and libbitcoin's mempools.
+## Run it
 
 ```sh
 npm install
-node src/node.js --api 3497   # sync, follow, serve http://127.0.0.1:3497 (esplora API)
-npm test                      # header and BIP54 rules on real testnet5 headers and blocks, plus tampered copies
-open dashboard.html               # in a browser on the node's machine: a read-only page over the API (status, checks, blocks, txs, addresses); ?api= for another URL
-node src/status.js [--watch 10]  # the running node's state from GET /status: tip, sync, peers, mempool, UTXO set hash (compare with Core's gettxoutsetinfo), epochs
-node src/check-blocks.js      # cross-check: every block via a local Core node's RPC, coin set vs gettxoutsetinfo
-node src/utxo-hash.js --height 2016,4032 [--dump <dir>] [--json]   # UTXO set hash at those heights (Core's hash_serialized_3); --dump writes the snapshot files byte for byte as dumptxoutset does; --json is the report for `assumeutxo attest --from`
+node src/node.js --api 3497   # sync, follow the tip, serve http://127.0.0.1:3497
+npm test
 ```
 
-Point tools at it: `GITMARK_EXPLORER=http://127.0.0.1:3497`, `FUND_AGENT_TBTC5_API=http://127.0.0.1:3497`.
+The first sync checks the whole chain, which takes about 6.5 minutes at block 10,000. The API answers when it is done.
 
-**Limits for now:**
-- Mempool admission checks inputs and amounts, but leaves scripts to the peers.
+Then open `dashboard.html` in a browser on the same machine: a read-only view of the node (`?api=` for another address), or run `node src/status.js` for a few lines in the terminal.
 
-## Aim
+Tools can use the API in place of a public explorer: `GITMARK_EXPLORER=http://127.0.0.1:3497` for [gitmark](https://git-mark.com/), `FUND_AGENT_TBTC5_API=http://127.0.0.1:3497` for [fund-agent](https://github.com/blocktrails/fund-agent). `src/api.js` lists its calls.
 
-1. **Validate testnet5 from genesis.** Headers and blocks under BIP95's rules:
-   - mainnet consensus;
-   - minimum difficulty `0x1a0fffff`, with no 20-minute exception;
-   - [BIP54](https://github.com/bitcoin/bips/blob/master/bip-0054.md) from block 1: timewarp, no 64-byte transactions, the coinbase `nLockTime`/`nSequence` tied to height, the per-transaction legacy sigop limit.
-2. **Follow the tip over P2P,** on port `18353` with message start `FIVE` (`0x46495645`).
-3. **Serve an esplora-compatible API** (tx, address UTXOs, broadcast), so tools like [gitmark](https://git-mark.com/) and [fund-agent](https://github.com/blocktrails/fund-agent) can use testnet5 with nothing in between.
-4. **Run in a browser tab,** as [`bitcoin-kernel/node`](https://github.com/bitcoin-kernel/node) does for testnet4.
+## The wallet
 
-## Layout
+- **Receive:** a Taproot address, and payment requests with an amount as a QR code or a link (`wallet.html#bitcoin:<address>?amount=…`).
+- **Send** to an address, or to a Nostr name (`npub1…`, or `did:nostr:…` as on [did-nostr.com](https://did-nostr.com/)). The key in the name is the address, so nothing is looked up. You can give people names of your own; these stay in the browser.
+- **How a payment goes out:** the tab signs and checks it, then hands it to Nostr relays (kind 28333, as proposed in nostr-protocol/nips#476) or, by choice, to your own node. A node that listens there passes it on and answers whether it took it.
+- **Incoming payments** show as on their way once their coins and signatures are checked. They count only when they are in a block. While the wallet is open in the background it can show a notice.
+- **It can be installed** like an app. It needs the internet to open.
+- **Fast loading** is on by default: scripts and signatures up to block 10,000 are skipped, and everything else is checked. Settings turns it off; `?assumevalid=<block hash>` picks another block and comes first. This is like Bitcoin Core's `-assumevalid`, but without its condition of two weeks of work on top. If the chain doesn't contain the block, everything is checked.
 
-- **Consensus rules** come from the engine, [`bitcoin-desktop/schema`](https://github.com/bitcoin-desktop/schema). BIP54 rules are added there, not here, so every node using the engine gets them.
-- **This repo** holds what is specific to testnet5: the network parameters, sync from genesis, the in-memory coin set, the API, and later the browser page.
-- **P2P and storage** come from [`bitcoin-kernel/node`](https://github.com/bitcoin-kernel/node) where they fit, rather than being copied.
+## How the page gets its blocks
 
-## Network
+1. **Sealed files,** one per finished difficulty period (2,016 blocks), listed in `epochs/index.json`. From epoch 3 on they have the layout of Bitcoin Core's block files.
+2. **`current.bin`,** with every block after the last sealed file. It is rebuilt when the tip moves, and a tab that has most of it fetches only the new end.
+3. **The tip** is announced on Nostr as a signed [NIP-333](https://github.com/bitcoin-desktop/headers) event. The tab checks its signature, its author, and the proof of work and links of its 12 headers.
+
+These files are transport, not trust: the tab checks every block itself. No Bitcoin server is asked anything.
+
+A first visit to the node page downloads about 47 MB and takes about 2.5 minutes. The browser keeps the blocks and remembers what it checked, so later visits take a few seconds; a button checks everything again.
+
+## The node
+
+- Validated blocks are kept in `data/blocks.bin`. A restart checks them all again, which takes about 6.5 minutes at block 10,000, and then asks peers for newer ones.
+- It switches to a branch with more work when there is one.
+- A payment enters its mempool only if its coins exist, its scripts and signatures are valid and it pays at least 0.1 sat/vB.
+- All unspent coins are held in memory. That works because the chain is small.
+
+## How it is checked
+
+- `npm test` runs the rules on real testnet5 headers and blocks, on tampered copies, and on small chains made for the tests.
+- `BITCOIND=/path/to/bitcoind node --test test/core-blocks.test.js` gives good and bad blocks to this node and to an offline Bitcoin Core that has BIP54, and compares the verdicts.
+- `node src/check-blocks.js` checks every block of a local Bitcoin Core testnet5 node and compares the coin set.
+- `node src/utxo-hash.js --height 2016,4032` prints the hash of the coin set at those heights, as Bitcoin Core's `hash_serialized_3`; `--dump <dir>` writes the snapshot files as `dumptxoutset` does.
+
+## What is where
+
+| | |
+|---|---|
+| `src/` | the chain, P2P, API and wallet code; `src/browser.js` is the node in a tab |
+| `src/bip54.js`, `src/bip54.jsonld` | testnet5's parameters and the BIP54 rules, as an overlay on the engine |
+| `tools/` | publishing: sealed files, `current.bin`, the tip on Nostr, payments from Nostr |
+| `epochs/` | the list of sealed files, and the first three |
+
+All other consensus rules come from the engine, [`bitcoin-desktop/schema`](https://github.com/bitcoin-desktop/schema). The connection to a peer comes from [`bitcoin-kernel/node`](https://github.com/bitcoin-kernel/node).
+
+**After a change in `src/`,** run `node tools/stamp.js`. The pages name the exact version of each file they load, so a browser never mixes a new page with old files.
+
+## The network
 
 | | |
 |---|---|
 | Message start | `0x46495645` (`FIVE`) |
 | P2P port | `18353` |
 | Genesis | `00000000000008c1637e7d3252dc1c333d4546fd6fff6a474b200d674a91d497` |
-| Minimum difficulty | `0x1a0fffff` (~1,048,560) |
+| Minimum difficulty | `0x1a0fffff` (about 1,048,560), with no 20-minute exception |
+| [BIP54](https://github.com/bitcoin/bips/blob/master/bip-0054.md) | from block 1: timewarp fix, no 64-byte transactions, coinbase tied to its height, a limit on legacy signature checks |
 
 More: [awesome-testnet5](https://testnet4.github.io/awesome-testnet5/).
-
-After a change in `src/`, run `node tools/stamp.js`: the pages name the exact version of each file they load, so a browser never mixes a new page with old files.
-
-`BITCOIND=/path/to/bitcoind node --test test/core-blocks.test.js` gives good and bad blocks to this chain and to an offline Bitcoin Core that has BIP54, and compares the verdicts.
 
 ## Licence
 
