@@ -143,7 +143,7 @@
     <div class="card">
       <form id="pay">
         <h2>Send tBTC5</h2>
-        <label class="f" for="to">To</label><input id="to" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="tb1…">
+        <label class="f" for="to">To</label><input id="to" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="tb1…, npub1… or did:nostr:…">
         <label class="f" for="amount">Amount</label>
         <div class="amt"><input id="amount" inputmode="decimal" autocomplete="off" placeholder="0"><span>tBTC5</span><button type="button" class="link" id="all" disabled>Send all</button></div>
         <table class="sum"><tbody>
@@ -155,6 +155,7 @@
       <div id="confirm" hidden>
         <h2>Check the payment</h2>
         <table class="sum"><tbody id="sum"></tbody></table>
+        <p class="mut" id="named" style="margin:12px 0" hidden>To spend it, they open this wallet with that Nostr key.</p>
         <button class="main wide" id="go">Send now</button>
         <button class="wide" id="back" style="margin-top:10px">Back</button>
       </div>
@@ -173,6 +174,7 @@
       <div class="amt"><input id="want" inputmode="decimal" autocomplete="off" placeholder="0"><span>tBTC5</span></div>
       <button class="wide" id="copylink" style="margin-top:10px">Copy payment link</button>
       <p class="mut" id="wantnote" style="margin-top:10px"></p>
+      <div class="set" style="text-align:left"><div><b>Your Nostr name</b><small id="npub"></small></div><button class="small" id="copynpub">Copy npub</button><button class="small" id="copydid">Copy DID</button></div>
     </div>
     <p class="mut" style="text-align:center">Test coins only. A payment sent through Nostr shows under Wallet within seconds, and counts once it is mined.</p>
   </section>
@@ -207,6 +209,7 @@
 
 <script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
 <script type="module">
+  import { nostrKey, npubOf, didOf } from './src/nostr-name.js';
   import { walletView, coinsText, parseCoins, requestText, parseRequest } from './src/wallet.js';
   import { planPayment, signPayment, stillWaiting, paymentTo, MAX_RATE } from './src/send.js';
   import { NIP333 } from './src/nip333.js';
@@ -277,7 +280,7 @@
     localStorage.setItem(CHOSEN, key.name);
     const { tb1p, xonly } = ring.info(key.priv);
     me = { priv: key.priv, address: tb1p, script: `5120${xonly}` };
-    $('address').replaceChildren(fours(tb1p));
+    $('address').replaceChildren(fours(tb1p)); const npub = npubOf(xonly); $('npub').textContent = `${npub.slice(0, 12)}…${npub.slice(-6)}`;
     $('name').textContent = key.name; $('brief').textContent = `${tb1p.slice(0, 10)}…${tb1p.slice(-6)}`;
     $('keys').replaceChildren(...keys.map((k) => new Option(k.name, k.name, false, k.name === key.name)));
     $('keys').hidden = keys.length < 2;
@@ -397,7 +400,9 @@
     if (node.busy) throw new Error('please wait until every block is checked');
     const amount = all ? null : parseCoins($('amount').value);
     if (amount === null && !all) throw new Error('type an amount like 0.5, with a dot');
-    return planPayment(node.chain, { ...me, to: $('to').value.trim(), amount, rate: Number($('rate').value), locked: new Set(waiting().flatMap((p) => p.inputs)) }, api.addressToScript);
+    const name = $('to').value.trim(), key = nostrKey(name), to = key ? node.k.script.classify(`5120${key}`).address : name;
+    const p = planPayment(node.chain, { ...me, to, amount, rate: Number($('rate').value), locked: new Set(waiting().flatMap((w) => w.inputs)) }, api.addressToScript);
+    return key ? { ...p, name } : p;
   }
 
   // The fee and total while typing. What is wrong with the form is said only when it is asked for.
@@ -411,11 +416,11 @@
     problem('senderr'); say('');
     try {
       plan = planned();
-      const rows = [['Pay', coinsText(plan.amount)], ['To', fours(plan.to)], ['Fee', coinsText(plan.fee)], ['Leaves your wallet', coinsText(plan.amount + plan.fee)]];
+      const rows = [['Pay', coinsText(plan.amount)], ...(plan.name ? [['To', el('span', { style: 'overflow-wrap:anywhere' }, plan.name)], ['Which is', fours(plan.to)]] : [['To', fours(plan.to)]]), ['Fee', coinsText(plan.fee)], ['Leaves your wallet', coinsText(plan.amount + plan.fee)]];
       if (plan.change) rows.push(['Comes back as change', coinsText(plan.change)]);
       rows.push(['Coins used', fmt(plan.inputs.length)]);
       $('sum').replaceChildren(...rows.map((r) => el('tr', {}, ...r.map((x) => el('td', {}, x)))));
-      $('pay').hidden = true; $('confirm').hidden = false; scrollTo(0, 0);
+      $('named').hidden = !plan.name; $('pay').hidden = true; $('confirm').hidden = false; scrollTo(0, 0);
       // Send now appears where Review payment was: the second half of a double click must not send
       $('go').disabled = true; clearTimeout(pause); pause = setTimeout(() => { $('go').disabled = false; }, 800);
     } catch (e) { problem('senderr', e); }
@@ -490,7 +495,7 @@
     try { await navigator.clipboard.writeText(text()); $(id).textContent = 'Copied'; } catch { $(id).textContent = no; }
     setTimeout(() => { $(id).textContent = label; }, 1500);
   }; };
-  copy('copy', 'Copy address', () => me.address, 'Select it and copy'); copy('copylink', 'Copy payment link', payLink, 'The browser did not allow it');
+  copy('copy', 'Copy address', () => me.address, 'Select it and copy'); copy('copynpub', 'Copy npub', () => npubOf(me.script.slice(4)), 'Not allowed'); copy('copydid', 'Copy DID', () => didOf(me.script.slice(4)), 'Not allowed'); copy('copylink', 'Copy payment link', payLink, 'The browser did not allow it');
   $('want').oninput = drawQr;
   $('show').onclick = () => { if ($('backup').hidden) askKey(); else hideKey(); };
   $('backnow').onclick = () => { go('settings'); askKey(); };
