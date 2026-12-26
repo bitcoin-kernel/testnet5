@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testnet5 wallet: bitcoin-kernel</title>
+<meta name="description" content="A small testnet5 wallet that checks every block in your tab. Test coins only.">
+<style>
+  :root{--bg:#f7f8f3;--fg:#17211b;--mut:#5d685f;--bd:#dde3da;--pan:#fffdf8;--ac:#ed7c2c;--ac2:#b95216;--good:#2f7a45;--bad:#b42318;--soft:#fff0e3;
+    --display:Manrope,"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--body:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+    --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--shadow:0 30px 80px rgba(36,51,40,.09),0 3px 12px rgba(36,51,40,.04)}
+  @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121815;--fg:#e8efe9;--mut:#9aa79d;--bd:#2a352e;--pan:#18201b;--ac:#f08a3e;--ac2:#f2a065;--good:#6cc48a;--bad:#ef6b5f;--soft:#2b2015;--shadow:none}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 var(--body);-webkit-font-smoothing:antialiased}
+  a{color:var(--ac2);text-underline-offset:3px}
+  .wrap{max-width:920px;margin:0 auto;padding:0 16px}
+  nav{position:sticky;top:0;z-index:10;border-bottom:1px solid var(--bd);background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(18px)}
+  nav .wrap{display:flex;align-items:center;gap:18px;height:64px}
+  .brand{font:800 20px var(--display);letter-spacing:-.045em;color:var(--fg);text-decoration:none;margin-right:auto}.brand b{color:var(--ac)}
+  nav a:not(.brand){color:var(--mut);font-size:14px;text-decoration:none}nav a:not(.brand):hover{color:var(--fg)}
+  h1{font:700 clamp(36px,6vw,58px)/1.05 var(--display);letter-spacing:-.055em;margin:48px 0 0}
+  .sub{color:var(--mut);font-size:18px;max-width:40rem;margin:16px 0 0}
+  .panel{margin:32px 0 0;border:1px solid var(--bd);border-radius:22px;background:var(--pan);box-shadow:var(--shadow);overflow:hidden}
+  .head{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--bd);font:500 12px var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--mut)}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--ac);flex:none}.dot.ok{background:var(--good);box-shadow:0 0 0 4px color-mix(in srgb,var(--good) 18%,transparent)}.dot.bad{background:var(--bad)}
+  #state{margin-left:auto;text-transform:none;letter-spacing:0}
+  .bar{height:3px;background:var(--bd)}.bar i{display:block;height:100%;width:0;background:var(--ac);transition:width .3s}
+  button{padding:10px 16px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--fg);font:600 14px var(--body);cursor:pointer}
+  button.main{background:var(--fg);color:var(--bg);border-color:var(--fg)}button:hover{border-color:var(--ac)}
+  .sec{padding:20px;border-top:1px solid var(--bd)}.sec:first-of-type{border-top:0}
+  .l{font:500 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+  .big{font:700 40px/1.15 var(--display);letter-spacing:-.04em;margin:4px 0 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  .big small{font-size:18px;color:var(--mut);letter-spacing:-.02em}
+  .mut{color:var(--mut);font-size:14.5px;margin:4px 0 0}
+  .code{font:14px/1.6 var(--mono);overflow-wrap:anywhere;margin:6px 0 12px;user-select:all}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  input,select{flex:1;min-width:0;padding:10px 13px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--fg);font:14px var(--mono)}
+  table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+  th{text-align:left;font:500 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+  th,td{padding:9px 12px 9px 0;border-bottom:1px solid var(--bd);vertical-align:top}td.n,th.n{text-align:right;padding-right:0;white-space:nowrap}
+  td.in{color:var(--good)}td .id{font:12px var(--mono);color:var(--mut);overflow-wrap:anywhere}
+  .note{margin:18px 0 0;padding:12px 16px;border-radius:12px;background:var(--soft);font-size:14.5px}
+  .err{color:var(--bad);font-size:14.5px;margin:10px 0 0}
+  [hidden]{display:none!important}
+  footer{margin:40px 0 0;padding:20px 0 40px;border-top:1px solid var(--bd);color:var(--mut);font-size:13.5px}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="brand" href="https://bitcoin-kernel.com/">bitcoin<b>·</b>kernel</a>
+  <a href="./">Node</a>
+  <a href="https://github.com/bitcoin-kernel/testnet5">Source ↗</a>
+</div></nav>
+
+<main class="wrap">
+  <h1>Testnet5 wallet</h1>
+  <p class="note"><b>Test coins only.</b> Your key is kept in this browser, unencrypted. Clearing the browser's data deletes it, so save a backup.</p>
+
+  <section class="panel">
+    <div class="head"><span class="dot" id="dot"></span><span id="state">starting…</span></div>
+    <div class="bar"><i id="bar"></i></div>
+
+    <div class="sec" id="setup" hidden>
+      <div class="row"><button class="main" id="make">Make a new key</button><button id="bring">I have a key</button></div>
+      <form class="row" id="import" style="margin-top:12px" hidden><input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="hex, nsec or WIF" aria-label="Private key"><button>Use this key</button></form>
+      <p class="err" id="err" role="alert" hidden></p>
+    </div>
+
+    <div id="wallet" hidden>
+      <div class="sec">
+        <div class="l">Balance</div>
+        <div class="big"><span id="value">–</span> <small>tBTC5</small></div>
+        <p class="mut" id="detail"></p>
+      </div>
+      <div class="sec">
+        <div class="l">Your address</div>
+        <div class="code" id="address"></div>
+        <div class="row"><button class="main" id="copy">Copy address</button><button id="show">Show backup key</button><button id="another">Add a key</button></div>
+        <div id="backup" hidden><p class="mut" style="margin-top:14px">Anyone with this key can spend the coins. Keep it somewhere safe. The address uses the key as it is, so a wallet that adjusts Taproot keys (BIP 86, as Bitcoin Core does) shows a different address for it.</p><div class="code" id="secret"></div></div>
+        <div class="row" id="pick" style="margin-top:12px" hidden><select id="keys" aria-label="Key"></select></div>
+      </div>
+      <div class="sec">
+        <div class="l">History</div>
+        <p class="mut" id="none"></p>
+        <table id="table" hidden><thead><tr><th>When</th><th>What</th><th class="n">tBTC5</th></tr></thead><tbody id="rows"></tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <footer>Every block is checked in this tab, and your balance comes from those blocks. No server is asked about your address. New blocks arrive about every 10 minutes, so a payment shows up here only after it is mined and published. Sending comes next: <a href="https://github.com/bitcoin-kernel/testnet5/issues/18">issue 18</a>.</footer>
+</main>
+
+<script type="module">
+  import { walletView, coinsText } from './src/wallet.js';
+  const $ = (id) => document.getElementById(id);
+  const fmt = (n) => Number(n).toLocaleString();
+  const CHOSEN = 'testnet5-wallet-key'; // the name of the key in use; the keys themselves are in the keyring
+  let ring, node, me, drawn = 0;
+
+  function status(text, cls = '') { $('state').textContent = text; $('dot').className = `dot ${cls}`; }
+  function fail(e) { $('err').textContent = e.message; $('err').hidden = false; }
+
+  function choose(name) {
+    const keys = ring.list(), key = keys.find((k) => k.name === name) ?? keys[0];
+    $('setup').hidden = !!key; $('wallet').hidden = !key; $('err').hidden = true;
+    if (!key) return;
+    localStorage.setItem(CHOSEN, key.name);
+    const { tb1p, xonly } = ring.info(key.priv);
+    me = { priv: key.priv, address: tb1p, script: `5120${xonly}` };
+    $('address').textContent = tb1p;
+    $('backup').hidden = true; $('secret').textContent = ''; $('show').textContent = 'Show backup key';
+    $('keys').replaceChildren(...keys.map((k) => new Option(k.name, k.name, false, k.name === key.name)));
+    $('pick').hidden = keys.length < 2;
+    draw();
+  }
+
+  // Add a key under a name nobody has: the keyring replaces a key that has the same name.
+  function addKey(text) {
+    const keys = ring.list(), priv = ring.bytesToHex(ring.parsePrivateKey(text));
+    const had = keys.find((k) => k.priv === priv);
+    if (had) return choose(had.name);
+    let name = 'testnet5';
+    for (let n = 2; keys.some((k) => k.name === name); n++) name = `testnet5-${n}`;
+    ring.add(name, priv);
+    if (ring.get(name)?.priv !== priv) throw new Error('this browser did not keep the key');
+    choose(name);
+  }
+
+  function draw() {
+    const chain = node?.chain;
+    if (!me || !chain || chain.height < 0) return;
+    drawn = Date.now();
+    const v = walletView(chain, me.address, me.script);
+    $('value').textContent = coinsText(v.value);
+    $('detail').textContent = (v.value === v.spendable ? '' : `${coinsText(v.spendable)} spendable now, ${coinsText(v.value - v.spendable)} in block rewards still waiting. `)
+      + (node.busy ? `So far, up to block ${fmt(chain.height)}.` : `At block ${fmt(chain.height)}.`);
+    $('table').hidden = !v.txs;
+    $('none').hidden = v.txs > 0 && v.txs <= v.history.length;
+    $('none').textContent = v.txs ? `The latest ${v.history.length} of ${fmt(v.txs)}.` : node.busy ? 'Nothing yet; still checking blocks.' : 'Nothing yet. Send some tBTC5 to the address above.';
+    $('rows').replaceChildren(...v.history.map((h) => {
+      const tr = document.createElement('tr'), cell = (text, cls = '') => { const td = tr.insertCell(); td.textContent = text; td.className = cls; return td; };
+      cell(new Date(h.time * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }));
+      const what = cell(`${h.coinbase ? 'Block reward' : h.delta < 0 ? 'Sent' : 'Received'}, block ${fmt(h.height)}${h.wait ? ` (spendable in ${h.wait} blocks)` : ''}`);
+      const id = document.createElement('div'); id.className = 'id'; id.textContent = h.txid; what.append(id);
+      cell(`${h.delta > 0 ? '+' : ''}${coinsText(h.delta)}`, h.delta > 0 ? 'n in' : 'n');
+      return tr;
+    }));
+  }
+
+  function onUpdate(n) {
+    const height = n.chain?.height ?? -1, top = Math.max(n.networkTip ?? 0, n.currentTo ?? 0);
+    if (height < 0) return;
+    if (top) $('bar').style.width = `${Math.min(100, (height / top) * 100)}%`;
+    status(n.busy ? `checking blocks: ${fmt(height)}${top ? ` of ${fmt(top)}` : ''}` : `every block checked, up to ${fmt(height)}`, n.busy ? '' : 'ok');
+    if (!n.busy || Date.now() - drawn > 2000) draw();
+  }
+
+  $('make').onclick = () => { try { addKey(ring.bytesToHex(crypto.getRandomValues(new Uint8Array(32)))); } catch (e) { fail(e); } };
+  $('bring').onclick = () => { $('import').hidden = false; $('key').focus(); };
+  $('import').onsubmit = (ev) => { ev.preventDefault(); try { addKey($('key').value); $('key').value = ''; $('import').hidden = true; } catch (e) { fail(e); } };
+  $('another').onclick = () => { $('setup').hidden = !$('setup').hidden; };
+  $('keys').onchange = () => choose($('keys').value);
+  $('copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(me.address); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Select it and copy'; }
+    setTimeout(() => { $('copy').textContent = 'Copy address'; }, 1500);
+  };
+  $('show').onclick = () => {
+    const hide = !$('backup').hidden;
+    $('backup').hidden = hide; $('secret').textContent = hide ? '' : me.priv;
+    $('show').textContent = hide ? 'Show backup key' : 'Hide backup key';
+  };
+
+  try {
+    // this code handles the key: pinned to a commit (it loads the noble library from esm.sh by version)
+    ring = await import('https://cdn.jsdelivr.net/gh/melvincarvalho/keyring@4723d2a001d9fe3328995b75514aed3e8752cd3f/keyring.js');
+    choose(localStorage.getItem(CHOSEN));
+    const { BrowserNode } = await import('./src/browser.js');
+    node = new BrowserNode({ onUpdate, log: (s) => console.log(s) });
+    await node.start();
+  } catch (e) { status(`stopped: ${e.message}`, 'bad'); }
+</script>
+</body>
+</html>
