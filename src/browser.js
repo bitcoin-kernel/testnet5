@@ -71,10 +71,10 @@ export class BrowserNode {
   }
 
   async start() {
+    this.busy = true; // from the start: an announcement that comes meanwhile must not begin a second load beside this one
     this.k = await loadKernel(this.network);
     this.chain = new Chain(this.k);
     try { this.db = await openDb(this.network.name); } catch { this.db = null; } // private windows: no cache, still works
-    this.busy = true;
     // the network's tip, from the NIP-333 headers event on Nostr relays
     this.checkTip();
     const sealed = json(new URL('index.json', EPOCHS));

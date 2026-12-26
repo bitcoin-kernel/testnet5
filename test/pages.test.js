@@ -175,6 +175,12 @@ test('index.html and dashboard.html', { skip: !CHROME && 'no Chrome or Chromium 
   const s = await setup(), { page, chain, mine } = s, { run, until } = page;
   const step = steps(t, page), at = () => until(`/^validated to ${chain.height}; level with the signed tip/.test($('state').textContent)`);
   try {
+    await step('an announcement that comes while the page is still starting does not start a second load', async () => {
+      const slow = await page.call('Page.addScriptToEvaluateOnNewDocument', { source: `const open = indexedDB.open.bind(indexedDB); indexedDB.open = (...a) => { const mine = {}; setTimeout(() => { const r = open(...a); for (const n of ['onupgradeneeded', 'onsuccess', 'onerror']) r[n] = () => { mine.result = r.result; mine[n]?.(); }; }, 1000); return mine; };` });
+      await page.go(`${s.origin}/index.html`); await at();
+      assert.match(await run("$('log').textContent"), /synced: /); // level with the tip only once the load itself is done
+      await page.call('Page.removeScriptToEvaluateOnNewDocument', { identifier: slow.identifier });
+    });
     await step('checks every block, and takes a new one when it is announced', async () => {
       await page.go(`${s.origin}/index.html`); await at();
       assert.equal(await run("$('tip').textContent"), chain.tip); assert.equal(await run("Number($('coins').textContent)"), chain.utxo.size);
