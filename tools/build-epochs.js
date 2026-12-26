@@ -15,14 +15,15 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { joinBlocks } from '../src/epoch-file.js';
-import { TESTNET5 } from '../src/params.js';
+import { loadKernel } from '../src/kernel.js';
+import { NETWORK } from '../src/network.js';
 import { rpcBatch } from '../src/core-rpc.js';
 
 const arg = (name, dflt) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : dflt; };
 
 const INTERVAL = 2016;
 const DEPTH = Number(arg('--depth', 100)); // blocks on top before an epoch is sealed, as a listed file never changes
-const PUBLIC = 'https://pub-8cae8bad22cf4f44b22188af9b1c0064.r2.dev/testnet5/';
+const { magic } = (await loadKernel(NETWORK)).params;
 const dir = new URL('../epochs/', import.meta.url);
 const index = JSON.parse(await readFile(new URL('index.json', dir), 'utf8'));
 const [tip] = await rpcBatch([['getblockcount', []]]);
@@ -33,12 +34,12 @@ for (let e = index.epochs.length; (e + 1) * INTERVAL - 1 + DEPTH <= tip; e++) {
   const hashes = await rpcBatch(Array.from({ length: INTERVAL }, (_, i) => ['getblockhash', [from + i]]));
   const blocks = [];
   for (let i = 0; i < INTERVAL; i += 100) blocks.push(...(await rpcBatch(hashes.slice(i, i + 100).map((h) => ['getblock', [h, 0]]))).map((hex) => Buffer.from(hex, 'hex')));
-  const file = joinBlocks(blocks, TESTNET5.magic);
-  const name = `tbtc5-epoch-${e}.dat`;
+  const file = joinBlocks(blocks, magic);
+  const name = `${NETWORK.short}-epoch-${e}.dat`;
   await writeFile(new URL(name, dir), file);
-  index.epochs.push({ epoch: e, file: PUBLIC + name, format: 'as Bitcoin Core block files: magic + u32le length + raw block, repeated', from, to,
+  index.epochs.push({ epoch: e, file: NETWORK.files + name, format: 'as Bitcoin Core block files: magic + u32le length + raw block, repeated', from, to,
     lastHash: hashes.at(-1), bytes: file.length, sha256: createHash('sha256').update(file).digest('hex') });
-  console.log(`epochs/${name}: blocks ${from}..${to}, ${file.length} bytes; upload it to ${PUBLIC}${name}`);
+  console.log(`epochs/${name}: blocks ${from}..${to}, ${file.length} bytes; upload it to ${NETWORK.files}${name}`);
 }
 await writeFile(new URL('index.json', dir), JSON.stringify(index, null, 2) + '\n');
 console.log(`epochs/index.json: ${index.epochs.length} sealed epoch(s); tip was ${tip}`);

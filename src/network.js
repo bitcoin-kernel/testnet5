@@ -1,0 +1,18 @@
+// The network that the node, the pages and the tools here run on. Its consensus settings (magic, port, first block,
+// difficulty, rules) are data in the schema: the entry called `id`, in bip54.jsonld. This is the rest. Only programs
+// and pages read this file; the modules they share are handed what they need.
+export const NETWORK = {
+  id: 'btc:testnet5',
+  name: 'testnet5', // what the pages keep in a browser is stored under this name: with another one, keys and payments would seem gone
+  short: 'tbtc5', // on Nostr and in file names
+  coin: 'tBTC5',
+  agent: '/bitcoin-kernel-testnet5:0.0.1/', // what the node calls itself, to peers and in attestations
+  bip54: true, // load the BIP54 rules (bip54.js); a network without them must not, or they would apply there too
+  files: 'https://pub-8cae8bad22cf4f44b22188af9b1c0064.r2.dev/testnet5/', // the newest blocks (current.json), and epochs from 3 on
+  node: 'http://127.0.0.1:3497', // the API of a node on one's own computer: `node src/node.js`
+  peers: ['lapis.erisian.com.au', 'carmine.libbitcoin.net', 'wormer.libbitcoin.net'],
+  relays: ['wss://relay.primal.net', 'wss://purplerelay.com', 'wss://nostr.stakey.net'],
+  tipKey: 'cccccc0a8338a4aba51691f309f2f892c6c58f655a1ec3fc30522c894c166d9c', // signs the tip on Nostr (tools/publish-nip333.js)
+  replyKey: 'c5a38a5976a458080a4892cf47aceb732d27290046b1a09d7d8e1d32a4583ed5', // signs a node's answers to payments (tools/relay-payments.js); null: none
+  assumeValid: '000000000000001197a0b1f32456b5e51ff3da376b80dd45008e5774b203d427', // block 10,000, for the wallet's fast loading
+};

@@ -9,7 +9,7 @@
 import http from 'node:http';
 import { statusOf } from './status.js';
 
-export function serveApi({ k, chain, net, store = null, started = Date.now(), port = 3497, host = '127.0.0.1', log = console.log }) {
+export function serveApi({ k, chain, net, store = null, started = Date.now(), port, host = '127.0.0.1', log = console.log }) {
   const hex = (tx, legacy = false) => k.codec.encodeHex('Transaction', tx, legacy ? { legacy: true } : {});
   const prevout = (txid, vout) => {
     const at = chain.tx(txid);

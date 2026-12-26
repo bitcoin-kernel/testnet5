@@ -4,19 +4,17 @@ import { byName, byAddress, rename } from './people.js';
 import { nostrKey, npubOf, didOf } from './nostr-name.js';
 import { walletView, coinsText, parseCoins, requestText, parseRequest } from './wallet.js';
 import { planPayment, signPayment, stillWaiting, MAX_RATE } from './send.js';
-import { walletStore, KEYS } from './wallet-store.js';
-import { payments, replied } from './payments.js';
+import { walletStore } from './wallet-store.js';
+import { payments } from './payments.js';
 import { notice, canNotify } from './notice.js';
-import { NIP333 } from './nip333.js';
-import { TESTNET5 } from './params.js';
-import { paymentsIn, listen, REPLY } from './nostr-tx.js';
+import { tipFilter } from './nip333.js';
+import { NETWORK } from './network.js';
+import { paymentsIn, listen, REPLY_KIND } from './nostr-tx.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Number(n).toLocaleString();
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-const NODE = 'http://127.0.0.1:3497'; // `node src/node.js --api 3497`
-const BLOCK_10000 = '000000000000001197a0b1f32456b5e51ff3da376b80dd45008e5774b203d427'; // for fast loading
-const store = walletStore(localStorage), { settings, set, people, coming, sent: waiting, keepSent: keep } = store;
+const store = walletStore(localStorage, NETWORK.name), { settings, set, people, coming, sent: waiting, keepSent: keep } = store;
 let ring, node, me, api, schnorr, pay, plan, all = false, drawn = 0, listed = '', pause, listening, request, owned = new Map(); // owned: script -> address, for every key here
 const open = new Set(); // the rows of the activity list that are unfolded
 
@@ -42,7 +40,7 @@ function show() {
   $('tabs').hidden = !me;
   for (const s of document.querySelectorAll('[data-tab]')) s.hidden = s.dataset.tab !== tab;
   for (const a of $('tabs').children) { if (a.hash === `#${tab}`) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
-  $('keytitle').textContent = me ? 'Add a key' : request ? 'First, a key to pay with' : 'Your testnet5 wallet';
+  $('keytitle').textContent = me ? 'Add a key' : request ? 'First, a key to pay with' : `Your ${NETWORK.name} wallet`;
   if (tab !== 'settings') hideKey();
   if (tab !== 'add') $('key').value = '';
   if (bad) say('This payment link can’t be read. Ask for a new one, or for the address and the amount.');
@@ -59,7 +57,7 @@ addEventListener('hashchange', show);
 addEventListener('pagehide', hideKey); // or the browser's Back button could bring the page back with the key on it
 addEventListener('pagehide', () => { listening?.forEach((stop) => stop()); listening = null; });
 addEventListener('pageshow', () => { if (node) onUpdate(node); }); // back again: listen again
-addEventListener('storage', (ev) => { if (ev.key === KEYS.settings) drawSettings(); if (ev.key === KEYS.people) drawPeople(); if (me) draw(); }); // changed in another tab
+addEventListener('storage', (ev) => { if (ev.key === store.keys.settings) drawSettings(); if (ev.key === store.keys.people) drawPeople(); if (me) draw(); }); // changed in another tab
 document.addEventListener('click', (ev) => { if (ev.target.closest?.('a[href^="#"]')) say(''); });
 
 // ---- keys ----
@@ -83,8 +81,8 @@ function addKey(text) {
   const keys = ring.list(), priv = ring.bytesToHex(ring.parsePrivateKey(text));
   let name = keys.find((k) => k.priv === priv)?.name;
   if (!name) {
-    name = 'testnet5';
-    for (let n = 2; keys.some((k) => k.name === name); n++) name = `testnet5-${n}`;
+    name = NETWORK.name;
+    for (let n = 2; keys.some((k) => k.name === name); n++) name = `${NETWORK.name}-${n}`;
     ring.add(name, priv);
     if (ring.get(name)?.priv !== priv) throw new Error('this browser did not keep the key');
   }
@@ -165,8 +163,8 @@ const seen = new Set(); // every relay sends its own copy
 let early = []; // heard while blocks are still being checked
 function heard(event) {
   if (event?.kind === 33333) return node.announced(event); // a new block
-  if (event?.kind === REPLY.kind) return onReply(event);
-  for (const hex of paymentsIn(TESTNET5.magic, event)) {
+  if (event?.kind === REPLY_KIND) return onReply(event);
+  for (const hex of paymentsIn(node.k.params.magic, event)) {
     if (seen.has(hex) || ![...owned.keys()].some((script) => hex.includes(script))) continue;
     if (seen.size > 500) seen.clear();
     seen.add(hex);
@@ -263,7 +261,7 @@ async function onReply(event) {
   if (!txid) return;
   draw();
   const reply = waiting().find((p) => p.txid === txid)?.reply;
-  if (reply && reply.at !== noted.before && noted.txid === txid && $('sendnote').textContent === noted.text) say(noted.text = replied(reply));
+  if (reply && reply.at !== noted.before && noted.txid === txid && $('sendnote').textContent === noted.text) say(noted.text = pay.replied(reply));
 }
 
 // ---- settings ----
@@ -313,7 +311,8 @@ function status(short, text, cls = '') { $('short').textContent = short; $('stat
 function onUpdate(n) {
   const height = n.chain?.height ?? -1, top = n.target;
   if (height < 0) return;
-  listening ??= NIP333.relays.map((url) => listen(url, heard, { also: [...(NIP333.filter ? [NIP333.filter] : []), ...(REPLY.pubkey ? [{ kinds: [REPLY.kind], authors: [REPLY.pubkey], since: Math.floor(Date.now() / 1000) - 300 }] : [])] }));
+  pay ??= payments({ store, network: NETWORK, magic: n.k.params.magic, schnorr, verify: api.verifyNostrEvent });
+  listening ??= NETWORK.relays.map((url) => listen(url, heard, { also: [tipFilter(NETWORK), ...(NETWORK.replyKey ? [{ kinds: [REPLY_KIND], authors: [NETWORK.replyKey], since: Math.floor(Date.now() / 1000) - 300 }] : [])] }));
   if (!n.busy) { const list = early; early = []; list.forEach(judge); noticeMined(n.chain); }
   if (n.progress != null) $('bar').style.width = `${n.progress * 100}%`;
   $('track').style.visibility = n.busy ? '' : 'hidden';
@@ -332,9 +331,8 @@ try {
   ({ schnorr } = await import('https://esm.sh/@noble/curves@1.4.0/secp256k1')); // the one the keyring uses
   api = await import('./browser.js');
   // fast loading: wallet.html?assumevalid=<block hash>, or the setting (see BrowserNode); the page says so when it is used
-  const assumeValid = new URLSearchParams(location.search).get('assumevalid')?.toLowerCase() ?? (settings().full ? null : BLOCK_10000);
-  node = new api.BrowserNode({ onUpdate, assumeValid, quick: true, log: (s) => console.log(s) });
-  pay = payments({ store, magic: TESTNET5.magic, schnorr, verify: api.verifyNostrEvent, nodeUrl: NODE });
+  const assumeValid = new URLSearchParams(location.search).get('assumevalid')?.toLowerCase() ?? (settings().full ? null : NETWORK.assumeValid);
+  node = new api.BrowserNode({ network: NETWORK, onUpdate, assumeValid, quick: true, log: (s) => console.log(s) });
   $('recheck').disabled = false;
   await node.start();
 } catch (e) { status('Stopped', `Stopped: ${e.message}`, 'bad'); say(`Stopped: ${e.message}`); }

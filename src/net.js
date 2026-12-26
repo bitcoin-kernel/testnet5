@@ -1,9 +1,7 @@
-// Testnet5 over P2P: connect to peers, sync headers and blocks from genesis, follow the tip (with
+// The network over P2P: connect to peers, sync headers and blocks from genesis, follow the tip (with
 // reorgs by most work), and keep a mempool of transactions peers announce or we broadcast.
 import { Peer } from 'bitcoin-kernel-node/src/peer.js';
-export const USER_AGENT = '/bitcoin-kernel-testnet5:0.0.1/'; // also the implementation an attestation names
 
-export const PEERS = ['lapis.erisian.com.au', 'carmine.libbitcoin.net', 'wormer.libbitcoin.net'];
 const MSG_TX = 1, MSG_BLOCK = 2, WITNESS = 0x40000000;
 const BAR_MS = 600000, REST_MS = 60000, MAX_MESSAGE = 4100000; // a full block is 4 MB
 const ZERO = '0'.repeat(64);
@@ -12,8 +10,8 @@ const disk = (write) => { try { write(); } catch (e) { throw Object.assign(e, { 
 const garbled = (m) => m.decoded === false || m.checksumOk === false || m.magicOk === false;
 
 export class Net {
-  constructor(k, chain, { peers = PEERS, port = k.params.port, log = console.log, store = null } = {}) {
-    Object.assign(this, { k, chain, hosts: peers, port, log, store });
+  constructor(k, chain, { peers, userAgent, port = k.params.port, log = console.log, store = null } = {}) {
+    Object.assign(this, { k, chain, hosts: peers, userAgent, port, log, store });
     this.peers = new Map();   // host -> Peer
     this.mempool = new Map(); // txid -> tx
     this.barred = new Map();  // host -> when it may be dialled again
@@ -34,7 +32,7 @@ export class Net {
   async #connect(host) {
     const peer = new Peer(this.k.p2p, this.k.codec);
     try {
-      await peer.connect(host, this.port, { userAgent: USER_AGENT });
+      await peer.connect(host, this.port, { userAgent: this.userAgent });
     } catch (e) { peer.close(); return; }
     peer.host = host;
     // unsolicited messages: block/tx announcements and the transactions we asked for
@@ -150,7 +148,7 @@ export class Net {
     if (this.syncing) return; this.syncing = true;
     try {
       const peers = this.#order(first);
-      if (!peers.length) throw new Error('no testnet5 peer reachable');
+      if (!peers.length) throw new Error(`no ${this.k.params.name} peer reachable`);
       for (const [n, peer] of peers.entries()) {
         if (peer.closed && n < peers.length - 1) continue; // it left while we asked another
         try { await this.#syncFrom(peer); return; } catch (e) {

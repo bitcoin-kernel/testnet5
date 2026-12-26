@@ -4,17 +4,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadKernel } from '../src/kernel.js';
+import { NETWORK } from '../src/network.js';
 import { Chain } from '../src/chain.js';
 import { serveApi } from '../src/api.js';
 import { statusOf, render } from '../src/status.js';
 
-const k = await loadKernel(), chain = new Chain(k);
+const k = await loadKernel(NETWORK), chain = new Chain(k);
 const buf = readFileSync(new URL('../epochs/epoch-0.bin', import.meta.url));
 for (let at = 0, h = 0; at + 4 <= buf.length; h++) {
   const n = buf.readUInt32LE(at), b = k.codec.decode('Block', buf.subarray(at + 4, at + 4 + n).toString('hex')); at += 4 + n;
   if (h === 0) chain.setGenesis(b); else chain.connect(b);
 }
-const net = { peers: new Map([['lapis.erisian.com.au', { peerVersion: { userAgent: '/Satoshi:32.1.0/', startHeight: 2015 } }]]), mempool: new Map(), lastSync: { at: Date.UTC(2026, 10, 21), height: 2015 }, syncing: false };
+const net = { userAgent: '/me/', peers: new Map([['lapis.erisian.com.au', { peerVersion: { userAgent: '/Satoshi:32.1.0/', startHeight: 2015 } }]]), mempool: new Map(), lastSync: { at: Date.UTC(2026, 10, 21), height: 2015 }, syncing: false };
 const store = { ends: new Array(2016).fill(0), size: buf.length };
 
 test('statusOf: tip, peers, UTXO set hash as Core has it, the next period end', () => {
@@ -30,6 +31,7 @@ test('statusOf: tip, peers, UTXO set hash as Core has it, the next period end', 
   assert.deepEqual(s.epochs.lastSealed, { epoch: index.epoch, from: index.from, to: index.to, lastHash: index.lastHash });
   assert.equal(s.peers[0].userAgent, '/Satoshi:32.1.0/');
   assert.equal(s.uptimeSeconds, 60);
+  assert.deepEqual([s.network, s.implementation], ['testnet5', '/me/']);
   assert.equal(s.sync.lastError, null);
   assert.match(render(s), /hash_serialized_3 2113a3a9/);
 });

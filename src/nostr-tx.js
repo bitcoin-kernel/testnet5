@@ -27,15 +27,16 @@ export function paymentsIn(magic, e) {
 // A listening node's answer to a payment, also ephemeral. It names the payment by the hash of its bytes, so it can't
 // be turned against another one, and counts only when signed by a key we know: anyone can post on a relay,
 // and a false "refused" could make someone pay twice.
-export const REPLY = { kind: 28334, pubkey: 'c5a38a5976a458080a4892cf47aceb732d27290046b1a09d7d8e1d32a4583ed5' };
+export const REPLY_KIND = 28334;
 export const hashOf = async (hex) => hexOf(new Uint8Array(await crypto.subtle.digest('SHA-256', Uint8Array.from(hex.match(/../g), (x) => parseInt(x, 16)))));
 // without its id and signature
-export const replyEvent = (magic, hash, ok, why, pubkey, now = Math.floor(Date.now() / 1000)) => ({ kind: REPLY.kind, pubkey, created_at: now,
+export const replyEvent = (magic, hash, ok, why, pubkey, now = Math.floor(Date.now() / 1000)) => ({ kind: REPLY_KIND, pubkey, created_at: now,
   tags: [['magic', magic], ['x', hash], ['status', ok ? 'taken' : 'refused']], content: ok ? '' : why.slice(0, 100) });
 // -> { hash, ok, why, at }, or null. The signature is not checked here: do that when the hash is one of ours.
-export function replyIn(magic, e, now = Date.now() / 1000) {
+// from: the public key replies count from; without one none do
+export function replyIn(magic, from, e, now = Date.now() / 1000) {
   const tag = (name) => (Array.isArray(e?.tags) ? e.tags : []).find((t) => Array.isArray(t) && t[0] === name)?.[1], status = tag('status');
-  if (!REPLY.pubkey || e?.kind !== REPLY.kind || e.pubkey !== REPLY.pubkey || tag('magic') !== magic || !(Math.abs(now - e.created_at) < 600) || !['taken', 'refused'].includes(status)) return null;
+  if (!from || e?.kind !== REPLY_KIND || e.pubkey !== from || tag('magic') !== magic || !(Math.abs(now - e.created_at) < 600) || !['taken', 'refused'].includes(status)) return null;
   return { hash: tag('x'), ok: status === 'taken', why: String(e.content).slice(0, 100), at: e.created_at };
 }
 

@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { NETWORK } from '../../src/network.js';
 import { joinBlocks } from '../../src/epoch-file.js';
 import { signEvent, pubkeyOf } from './sign.js';
 
@@ -17,17 +18,16 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const asNode = (event) => signEvent(event, KEY);
 
 // chain: what the files hold, always up to its tip. nodeUrl: what the wallet takes for the node on this computer
-export async function site(chain, { nodeUrl, sealed = 50 }) {
+// network: what differs from src/network.js; for testnet5 its rules are made easy
+export async function site(chain, { nodeUrl, network = {}, sealed = 50 }) {
   const raw = (from, to) => chain.blocks.slice(from, to + 1).map((b) => Buffer.from(chain.k.codec.encode('Block', b)));
-  const first = joinBlocks(raw(0, sealed), MAGIC);
+  const first = joinBlocks(raw(0, sealed), network.id ? chain.k.params.magic : MAGIC);
   const current = () => Buffer.concat(raw(sealed + 1, chain.height).flatMap((b) => { const n = Buffer.alloc(4); n.writeUInt32LE(b.length); return [n, b]; }));
   let origin;
   const change = (path, ...changes) => () => changes.reduce((text, [from, to]) => { if (!text.match(from)) throw new Error(`${path} has no ${from}`); return text.replace(from, to); }, read(path));
   const special = {
-    '/src/wallet-page.js': change('src/wallet-page.js', [/http:\/\/127\.0\.0\.1:3497/, nodeUrl]),
-    '/src/browser.js': change('src/browser.js', [/https:\/\/cdn\.jsdelivr\.net\/gh\/bitcoin-desktop\/schema@[0-9a-f]{40}/, () => `${origin}/engine`], [/(?<=export const CURRENT = ')[^']+/, () => `${origin}/current/`]),
-    '/src/nip333.js': change('src/nip333.js', [/(?<=pubkey: ')[0-9a-f]{64}/, pubkeyOf(KEY)]),
-    '/src/nostr-tx.js': change('src/nostr-tx.js', [/(?<=pubkey: ')[0-9a-f]{64}/, pubkeyOf(KEY)]),
+    '/src/network.js': () => `export const NETWORK = ${JSON.stringify({ ...NETWORK, node: nodeUrl, files: `${origin}/current/`, tipKey: pubkeyOf(KEY), replyKey: pubkeyOf(KEY), ...network })};`,
+    '/src/browser.js': change('src/browser.js', [/https:\/\/cdn\.jsdelivr\.net\/gh\/bitcoin-desktop\/schema@[0-9a-f]{40}/, () => `${origin}/engine`]),
     '/src/bip54.jsonld': () => { // easy blocks; the rules themselves have their own tests
       const o = JSON.parse(read('src/bip54.jsonld')), i = o['@graph'].findIndex((n) => n['@id'] === 'btc:testnet5');
       o['@graph'][i] = { ...chain.k.params, '@id': 'btc:testnet5', '@type': 'btc:NetworkParams', magic: MAGIC, bech32Hrp: 'tb', bip54Height: 1e9 };
@@ -53,7 +53,7 @@ export async function site(chain, { nodeUrl, sealed = 50 }) {
 }
 
 // The announcement of a chain's tip, as tools/publish-nip333.js makes it
-export const tipEvent = (chain) => asNode({ kind: 33333, tags: [['d', 'tbtc5'], ['n', 'tbtc5'], ['tip', String(chain.height)]],
+export const tipEvent = (chain, short = NETWORK.short) => asNode({ kind: 33333, tags: [['d', short], ['n', short], ['tip', String(chain.height)]],
   content: chain.headers.slice(-12).map((h) => chain.k.codec.encodeHex('BlockHeader', h)).join('') });
 
 // In the page: a WebSocket whose other end is the test

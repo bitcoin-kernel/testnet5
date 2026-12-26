@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The testnet5 node: sync from genesis over P2P, validating every block in full, follow the tip,
+// The node: sync from genesis over P2P, validating every block in full, follow the tip,
 // and serve an esplora-compatible API. Nothing is trusted but proof of work and the rules.
 //
 //   node src/node.js [--api 3497] [--host 127.0.0.1] [--peers host1,host2] [--data ./data]
@@ -8,17 +8,18 @@
 // newer blocks are fetched over P2P.
 import { loadKernel } from './kernel.js';
 import { Chain } from './chain.js';
-import { Net, PEERS } from './net.js';
+import { Net } from './net.js';
+import { NETWORK } from './network.js';
 import { serveApi } from './api.js';
 import { BlockFile } from './store.js';
 
 const arg = (name, dflt) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : dflt; };
 const log = (s) => console.log(`${new Date().toISOString().slice(11, 19)} ${s}`);
 
-const k = await loadKernel();
+const k = await loadKernel(NETWORK);
 const chain = new Chain(k);
 const store = new BlockFile(new URL('blocks.bin', new URL(arg('--data', '../data/').replace(/\/?$/, '/'), import.meta.url)).pathname);
-const net = new Net(k, chain, { peers: arg('--peers', PEERS.join(',')).split(','), log, store });
+const net = new Net(k, chain, { peers: arg('--peers', NETWORK.peers.join(',')).split(','), userAgent: NETWORK.agent, log, store });
 
 const t0 = Date.now();
 const stored = store.load();
@@ -36,6 +37,6 @@ log(`synced to ${chain.height} (${chain.tip.slice(0, 16)}…) in ${((Date.now() 
 let last = chain.height;
 setInterval(() => { if (chain.height !== last) { log(`tip ${chain.height} ${chain.tip.slice(0, 16)}…, ${net.mempool.size} in mempool`); last = chain.height; } }, 5000);
 
-serveApi({ k, chain, net, store, started: t0, port: Number(arg('--api', 3497)), host: arg('--host', '127.0.0.1'), log });
+serveApi({ k, chain, net, store, started: t0, port: Number(arg('--api', new URL(NETWORK.node).port)), host: arg('--host', '127.0.0.1'), log });
 
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { net.stop(); store.close(); process.exit(0); });

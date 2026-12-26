@@ -3,9 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { joinBlocks, splitBlocks } from '../src/epoch-file.js';
-import { TESTNET5 } from '../src/params.js';
 
-const magic = TESTNET5.magic;
+const magic = '46495645'; // testnet5's
 const old = new Uint8Array(readFileSync(new URL('../epochs/epoch-0.bin', import.meta.url)));
 const blocks = splitBlocks(old, magic);
 

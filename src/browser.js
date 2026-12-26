@@ -1,4 +1,4 @@
-// The testnet5 node in a browser tab. Blocks come in bulk, as sealed epoch files (one per completed
+// The node in a browser tab, for the network it is handed (see network.js). Blocks come in bulk, as sealed epoch files (one per completed
 // difficulty period), listed in epochs/index.json; the tab validates every block with the bitcoin-kernel
 // engine and BIP54, so the files are transport, not trust. Validated blocks are kept in IndexedDB,
 // so a reload downloads only what is new. With `quick` that is also all it validates; without, everything again.
@@ -6,7 +6,7 @@
 // Blocks after the last sealed file come the same way, as one "current" file on our R2 bucket. We look there
 // every 10 minutes, and when a page passes on an announcement from Nostr (announced); once we have most of it,
 // only its new end is fetched. Blocks are never fetched one by one. The network height comes from Nostr: the
-// signed NIP-333 headers event for tbtc5, checked in the tab (src/nip333.js). No Bitcoin server is asked at all.
+// signed NIP-333 headers event, checked in the tab (src/nip333.js). No Bitcoin server is asked at all.
 // the same commit as in package-lock.json (test/browser-engine.test.js)
 const ENGINE = 'https://cdn.jsdelivr.net/gh/bitcoin-desktop/schema@0e409c38ce4171ace38e3f508f2200f8f083e803';
 const { createKernel } = await import(`${ENGINE}/codec/kernel.js`);
@@ -18,8 +18,6 @@ export const { addressToScript } = await import(`${ENGINE}/codec/script.js`);
 export const { verifyNostrEvent } = await import(`${ENGINE}/codec/nostr.js`);
 
 const EPOCHS = new URL('../epochs/', import.meta.url);
-// the open epoch (blocks after the last sealed file), rebuilt by tools/publish-current.js on our R2 bucket
-export const CURRENT = 'https://pub-8cae8bad22cf4f44b22188af9b1c0064.r2.dev/testnet5/';
 
 // What counts as checked: raise the number when a rule here changes, so that every browser checks its blocks again.
 const RULES = `1 ${ENGINE}`;
@@ -27,19 +25,19 @@ const RULES = `1 ${ENGINE}`;
 const json = async (url, options) => { const r = await fetch(url, options); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.json(); };
 const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 
-export async function loadKernel() {
+export async function loadKernel(network) {
   const s = (p) => json(`${ENGINE}/${p}`);
   const [core, proof, script, chain, validate, overlay] = await Promise.all([
     s('schema/core.jsonld'), s('schema/proof.jsonld'), s('schema/script.jsonld'), s('schema/chain.jsonld'), s('schema/validate.jsonld'),
-    json(import.meta.resolve('./bip54.jsonld'))]);
-  return createKernel({ core, proof, script, chain, validate, network: 'btc:testnet5', overlays: [bip54(overlay)] });
+    network.bip54 ? json(import.meta.resolve('./bip54.jsonld')) : null]);
+  return createKernel({ core, proof, script, chain, validate, network: network.id, overlays: overlay ? [bip54(overlay)] : [] });
 }
 
 // ---- IndexedDB: height -> raw block hex, and 'checked' -> the last block this browser checked:
 // { height, hash, rules, assumed: the block hash its signatures were taken as valid up to, or null } ----
-function openDb() {
+function openDb(name) {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open('testnet5-node', 1);
+    const req = indexedDB.open(`${name}-node`, 1);
     req.onupgradeneeded = () => req.result.createObjectStore('blocks');
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -65,23 +63,23 @@ export class BrowserNode {
   // Core's -assumevalid; every other rule is still checked. If the chain turns out not to contain the
   // block, everything is checked again from the start, signatures too.
   // quick: don't check again what this browser checked before, under the same rules and assumption.
-  constructor({ onUpdate = () => {}, log = () => {}, assumeValid = null, quick = false } = {}) {
-    Object.assign(this, { onUpdate, log, quick, leftOut: null, assumeValid: /^[0-9a-f]{64}$/.test(assumeValid ?? '') ? assumeValid : null });
+  constructor({ network, onUpdate = () => {}, log = () => {}, assumeValid = null, quick = false } = {}) {
+    Object.assign(this, { network, onUpdate, log, quick, leftOut: null, assumeValid: /^[0-9a-f]{64}$/.test(assumeValid ?? '') ? assumeValid : null });
     this.stats = { cached: 0, fromEpochs: 0, epochBytes: 0, bytes: 0, validateMs: 0 };
     this.networkTip = null;
     this.sizes = []; // height -> the block's size in bytes
   }
 
   async start() {
-    this.k = await loadKernel();
+    this.k = await loadKernel(this.network);
     this.chain = new Chain(this.k);
-    try { this.db = await openDb(); } catch { this.db = null; } // private windows: no cache, still works
+    try { this.db = await openDb(this.network.name); } catch { this.db = null; } // private windows: no cache, still works
     this.busy = true;
     // the network's tip, from the NIP-333 headers event on Nostr relays
     this.checkTip();
     const sealed = json(new URL('index.json', EPOCHS));
     // how far the files go, and how big they are
-    Promise.all([sealed, json(new URL('current.json', CURRENT))]).then(([{ epochs }, m]) => {
+    Promise.all([sealed, json(new URL('current.json', this.network.files))]).then(([{ epochs }, m]) => {
       this.currentTo ??= m.to;
       this.toCheck = epochs.reduce((sum, e) => sum + (e.to < m.from ? e.bytes : 0), m.bytes);
     }).catch(() => {});
@@ -135,7 +133,7 @@ export class BrowserNode {
 
   // A Nostr event that may announce a new tip. It only says when to look: the blocks come from the file.
   announced(event) {
-    const t = this.k && tipIn(this.k, verifyNostrEvent, event);
+    const t = this.k && tipIn(this.k, verifyNostrEvent, this.network, event);
     if (t && t.tip > (this.networkTip ?? 0)) this.#tipIs({ ...t, relays: 1 });
   }
 
@@ -175,17 +173,17 @@ export class BrowserNode {
   // How much of the first load is done, 0 to 1: by bytes, since a few blocks hold most of the work. null: not known yet.
   get progress() { return this.toCheck ? Math.min(1, this.stats.bytes / this.toCheck) : null; }
 
-  // Ask the relays for the signed tbtc5 headers event; it counts only once checked (signature, author, PoW, links).
+  // Ask the relays for the signed headers event; it counts only once checked (signature, author, PoW, links).
   async checkTip() {
     try {
-      const t = await nostrTip(this.k, verifyNostrEvent);
+      const t = await nostrTip(this.k, verifyNostrEvent, this.network);
       if (t && t.tip >= (this.networkTip ?? 0)) this.#tipIs(t); // a slow answer can be older than an announcement
     } catch (e) { this.log(`nostr: ${e.message}`); }
   }
 
-  // Blocks after the last sealed epoch, from one file on our bucket. Only fetched when it has blocks we lack.
+  // Blocks after the last sealed epoch, from one file (network.files, rebuilt by tools/publish-current.js). Only fetched when it has blocks we lack.
   async tail() {
-    const meta = await json(new URL('current.json', CURRENT), { cache: 'no-cache', signal: AbortSignal.timeout(30000) }); // an answer that never comes would hold up every later look
+    const meta = await json(new URL('current.json', this.network.files), { cache: 'no-cache', signal: AbortSignal.timeout(30000) }); // an answer that never comes would hold up every later look
     this.currentTo = meta.to;
     if (meta.to <= this.chain.height) return;
     if (meta.from > this.chain.height + 1) throw new Error(`current.json starts at ${meta.from}; we are at ${this.chain.height}`);
@@ -204,7 +202,7 @@ export class BrowserNode {
   }
 
   async #wholeFile(meta) {
-    const buf = new Uint8Array(await (await fetch(new URL(meta.file, CURRENT), { cache: 'no-cache', signal: AbortSignal.timeout(600000) })).arrayBuffer());
+    const buf = new Uint8Array(await (await fetch(new URL(meta.file, this.network.files), { cache: 'no-cache', signal: AbortSignal.timeout(600000) })).arrayBuffer());
     const digest = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', buf)));
     return digest === meta.sha256 ? { from: meta.from, blocks: splitBlocks(buf, this.k.params.magic).map(hex) } : {};
   }
@@ -217,7 +215,7 @@ export class BrowserNode {
     for (let h = meta.from; h < height; h++) at += 4 + this.sizes[h];
     if (height < meta.from || !(at < meta.bytes)) return null;
     try {
-      const r = await fetch(new URL(meta.file, CURRENT), { cache: 'no-store', signal: AbortSignal.timeout(600000), headers: { Range: `bytes=${at}-${meta.bytes - 1}` } });
+      const r = await fetch(new URL(meta.file, this.network.files), { cache: 'no-store', signal: AbortSignal.timeout(600000), headers: { Range: `bytes=${at}-${meta.bytes - 1}` } });
       if (r.status !== 206) { r.body?.cancel(); return null; }
       const blocks = splitBlocks(new Uint8Array(await r.arrayBuffer()), params.magic).map(hex);
       return blocks.length === meta.to - height + 1 && codec.blockHash(codec.decode('BlockHeader', blocks[0].slice(0, 160))) === tip ? { from: height, blocks } : null;
@@ -283,7 +281,7 @@ export class BrowserNode {
 
   // Check every stored block again on the next load.
   async forget() {
-    const db = this.db ?? await openDb();
+    const db = this.db ?? await openDb(this.network.name);
     this.db = null; // this page stores nothing more, or it would note them as checked again
     await store(db, 'readwrite', (s) => s.delete('checked'));
   }

@@ -18,19 +18,19 @@ const friend = { priv: '09'.repeat(32), script: `5120${pubkeyOf('09'.repeat(32))
 const toScript = (address) => addressToScript(address, { bech32Hrp: 'tb' });
 
 // a chain, a node on it with its real API, the files made from it, and a browser with relays that announce it
-async function setup() {
+async function setup(network) {
   const chain = new Chain(k); chain.setGenesis(genesis);
   const add = (n, o = {}) => { for (let i = 0; i < n; i++) chain.connect(miner.mine({ prevHash: chain.tip, height: chain.height + 1, bits: 0x207fffff, time: chain.headers.at(-1).time + 600, scriptPubKey: AWAY, ...o }).block); };
   add(1, { scriptPubKey: friend.script }); add(100);
   const net = new Net(k, chain, { peers: [], log: () => {} }); net.peers.set('peer', { host: 'peer', peerVersion: { startHeight: 101, userAgent: '/peer/' }, send() {}, close() {} });
   const api = serveApi({ k, chain, net, port: 0, log: () => {} }); await new Promise((r) => (api.listening ? r() : api.once('listening', r)));
-  const nodeUrl = `http://127.0.0.1:${api.address().port}`, files = await site(chain, { nodeUrl }), relay = { take: true, tip: tipEvent(chain) };
+  const nodeUrl = `http://127.0.0.1:${api.address().port}`, files = await site(chain, { nodeUrl, network }), relay = { take: true, tip: tipEvent(chain, network?.short) };
   const page = await browser(relay).catch((e) => { api.close(); files.close(); throw e; });
   // new blocks, announced on Nostr; with everything in the node's mempool
   const mine = async (n = 1, o = {}) => {
     const transactions = [...net.mempool.values()], fees = transactions.reduce((s, t) => s + t.inputs.reduce((v, i) => v + chain.utxo.get(`${i.prevout.txid}:${i.prevout.vout}`).output.value, 0) - t.outputs.reduce((v, x) => v + x.value, 0), 0);
     add(1, { ...o, transactions, fees }); add(n - 1, o); net.recheck();
-    relay.tip = tipEvent(chain); await page.cast(relay.tip);
+    relay.tip = tipEvent(chain, network?.short); await page.cast(relay.tip);
   };
   const close = async () => { await page.close(); files.close(); api.closeAllConnections(); api.close(); };
   return { chain, net, add, mine, relay, page, nodeUrl, origin: files.origin, close };
@@ -178,6 +178,25 @@ test('index.html and dashboard.html', { skip: !CHROME && 'no Chrome or Chromium 
     await step('the dashboard shows the node', async () => {
       await page.go(`${s.origin}/dashboard.html?api=${s.nodeUrl}`);
       await until(`$('stats').textContent.includes('${chain.height}') && $('blocks').children.length > 5`);
+    });
+  } finally { await s.close(); }
+});
+
+// The same code on a network it has no other file for: only what network.js says is different
+test('index.html on regtest', { skip: !CHROME && 'no Chrome or Chromium here' }, async (t) => {
+  const s = await setup({ id: 'btc:regtest', name: 'regtest', short: 'rbtc', bip54: false }), { page, chain, mine, relay } = s, { run, until } = page;
+  const step = steps(t, page), at = () => until(`/^validated to ${chain.height}; level with the signed tip/.test($('state').textContent)`);
+  try {
+    await step('checks its blocks, takes new ones, and keeps them under its own name', async () => {
+      await page.go(`${s.origin}/index.html`); await at(); await mine(); await at();
+      assert.equal(await run("$('tip').textContent"), chain.tip); assert.equal(await run("Number($('coins').textContent)"), chain.utxo.size);
+      await page.reload(); await at(); assert.equal(await run("$('from').textContent"), `${chain.height + 1} / 0`);
+      assert.deepEqual(await run('indexedDB.databases().then((all) => all.map((d) => d.name))'), ['regtest-node']);
+    });
+    await step("another network's announcement doesn't count", async () => {
+      const height = chain.height; s.add(1); await page.cast(tipEvent(chain)); await sleep(500);
+      assert.match(await run("$('state').textContent"), new RegExp(`^validated to ${height};`));
+      relay.tip = tipEvent(chain, 'rbtc'); await page.cast(relay.tip); await at();
     });
   } finally { await s.close(); }
 });

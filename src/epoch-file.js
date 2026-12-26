@@ -1,7 +1,7 @@
 // The blocks of an epoch file. From epoch 3 on the files have Bitcoin Core's block file layout: for each
 // block the network's magic, a 4-byte little-endian length, then its raw bytes. Epochs 0 to 2 and the open
-// epoch (current.bin) have only the length and the block. Read as a length, testnet5's magic would be more
-// than a gigabyte, so each record says which of the two it is.
+// epoch (current.bin) have only the length and the block. Read as a length, a network's magic would be
+// far more than a block can have, so each record says which of the two it is.
 const bytesOf = (hex) => Uint8Array.from(hex.match(/../g), (b) => parseInt(b, 16));
 
 // raw blocks (Uint8Array) -> the file, in Core's layout. magic: k.params.magic

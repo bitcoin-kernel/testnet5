@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadKernel } from '../src/kernel.js';
+import { NETWORK } from '../src/network.js';
 import { Chain } from '../src/chain.js';
 import { createHash } from 'node:crypto';
 import { hashSerialized3, snapshotFile } from '../src/snapshot.js';
@@ -16,7 +17,7 @@ const records = (file) => {
 };
 
 test('block 2016: same UTXO set hash, coins and tx count as Core', async () => {
-  const k = await loadKernel(), chain = new Chain(k);
+  const k = await loadKernel(NETWORK), chain = new Chain(k);
   const raws = [...records('epoch-0.bin'), records('epoch-1.bin')[0]];
   let txs = 0;
   raws.forEach((raw, h) => { const b = k.codec.decode('Block', raw.toString('hex')); if (h === 0) chain.setGenesis(b); else chain.connect(b); txs += b.transactions.length; });
