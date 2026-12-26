@@ -124,6 +124,7 @@ function draw() {
   $('value').textContent = coinsText(v.value);
   $('detail').textContent = [node.busy ? `So far, up to block ${fmt(chain.height)}` : '', v.value > v.spendable ? `${coinsText(v.value - v.spendable)} in block rewards still waiting` : '',
     out ? `${coinsText(out)} on its way out` : '', dueSum ? `${coinsText(dueSum)} on its way in` : '', !node.busy && node.assumedTo != null ? `Signatures checked only after block ${fmt(node.assumedTo)}` : ''].filter(Boolean).join(' · ');
+  $('needcoins').hidden = !!(node.busy || v.value || out || dueSum);
   $('review').disabled = $('all').disabled = node.busy;
   preview();
   const known = people(), next = JSON.stringify([known, me.address, mine, due.map((p) => p.txid), v.history, v.txs, node.busy]);
@@ -135,12 +136,12 @@ function draw() {
     when: `${new Date(h.time * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', ...(new Date(h.time * 1000).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })}${h.wait ? ` · spendable in ${h.wait} blocks` : ''}`, more: [el('small', { textContent: `In block ${fmt(h.height)}` }), lookUp(h.txid)] })));
   $('none').hidden = v.txs + mine.length + due.length > 0 && v.txs <= v.history.length;
   $('none').textContent = v.txs ? `The latest ${v.history.length} of ${fmt(v.txs)}.` : node.busy ? 'Nothing yet; still checking blocks.' : 'Nothing yet. Your address is under Receive.';
-  if (!v.txs && !node.busy) $('none').append(' ', outside(NETWORK.faucets, 'Get test coins'));
   drawPace();
 }
 
 // Links to other sites: they open apart from the wallet, and aren't told where the visitor comes from
 const outside = (href, text) => el('a', { href, target: '_blank', rel: 'noopener noreferrer', textContent: text });
+for (const a of document.querySelectorAll('.faucets')) a.href = NETWORK.faucets;
 const lookUp = (txid) => el('small', {}, outside(NETWORK.explorer + txid, `See it on ${new URL(NETWORK.explorer).host}`), '. That site then knows that you looked.');
 
 function activity({ id, cls, what, when, sats, more = [] }) {
