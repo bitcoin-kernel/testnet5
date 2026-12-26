@@ -8,6 +8,7 @@ import { sign, pubkeyOf } from './helpers/sign.js';
 import { CHROME, asNode, browser, site, sleep, tipEvent } from './helpers/page.js';
 import { Chain } from '../src/chain.js';
 import { Net } from '../src/net.js';
+import { NETWORK } from '../src/network.js';
 import { serveApi } from '../src/api.js';
 import { planPayment, signPayment } from '../src/send.js';
 import { hashOf, paymentsIn, replyEvent } from '../src/nostr-tx.js';
@@ -69,9 +70,11 @@ test('wallet.html', { skip: !CHROME && 'no Chrome or Chromium here' }, async (t)
 
     await step('coins show once a block has them, as soon as it is announced', async () => {
       await until("!$('review').disabled");
+      assert.equal(await run("$('none').querySelector('a').href"), NETWORK.faucets);
       await mine(3, { scriptPubKey: toScript(await run("$('address').textContent")) }); await mine(100);
       await until("$('value').textContent === '150' && $('detail').textContent === ''");
-      assert.equal(await run("$('rows').children.length"), 3);
+      assert.equal(await run("$('rows').children.length"), 3); assert.equal(await run("$('none').querySelector('a')"), null);
+      const [txid, href, rel] = await run("[$('rows').querySelector('.code').textContent, $('rows').querySelector('a').href, $('rows').querySelector('a').rel]"); assert.equal(href, NETWORK.explorer + txid); assert.match(rel, /noreferrer/);
     });
 
     await step('mistakes in the form are named, and nothing goes out', async () => {
