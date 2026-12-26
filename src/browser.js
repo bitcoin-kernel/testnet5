@@ -70,7 +70,7 @@ export class BrowserNode {
     for (; h < cached.length && cached[h]; h++) {
       try { this.#connect(cached[h], h); } catch (e) { this.log(`cached block ${h} dropped: ${e.message}`); break; }
       this.stats.cached++;
-      if (h % 250 === 0) { this.onUpdate(this); await new Promise((r) => setTimeout(r)); }
+      await this.#breathe();
     }
     if (this.db && h < cached.length) await store(this.db, 'readwrite', (s) => s.delete(IDBKeyRange.lowerBound(h)));
     // 2. the sealed epochs we do not have yet, one file each
@@ -89,7 +89,7 @@ export class BrowserNode {
         this.#connect(blocks[i], height);
         this.stats.fromEpochs++;
         batch.push([height, blocks[i]]);
-        if (i % 250 === 0) { this.onUpdate(this); await new Promise((r) => setTimeout(r)); }
+        await this.#breathe();
       }
       if (this.chain.tip !== e.lastHash) throw new Error(`epoch ${e.epoch} ends at ${this.chain.tip}, the index says ${e.lastHash}`);
       if (this.db) await store(this.db, 'readwrite', (s) => { for (const [height, b] of batch) s.put(b, height); });
@@ -135,9 +135,18 @@ export class BrowserNode {
       }
       this.stats.fromCurrent = (this.stats.fromCurrent ?? 0) + 1;
       batch.push([height, blocks[i]]);
+      await this.#breathe();
     }
     if (this.db) await store(this.db, 'readwrite', (s) => { for (const [height, b] of batch) s.put(b, height); });
     this.log(`current: validated to ${this.chain.height}`);
+  }
+
+  // Hand the tab back a few times a second while blocks are checked, so the page can draw and take clicks.
+  async #breathe() {
+    if (performance.now() - (this.breathed ?? 0) < 200) return;
+    this.onUpdate(this);
+    await new Promise((r) => setTimeout(r));
+    this.breathed = performance.now();
   }
 
   #connect(blockHex, height) {

@@ -104,9 +104,11 @@ export class Chain {
       for (const i of tx.inputs) {
         const key = `${i.prevout.txid}:${i.prevout.vout}`;
         if (this.spentBy.get(key)?.txid === txid) this.spentBy.delete(key);
+        const from = this.#madeIn(block, height, i.prevout);
+        if (from) this.#untouch(this.addressOf(from.scriptPubKey), txid);
       }
-      this.txAt.delete(txid);
     }
+    for (const tx of block.transactions) this.txAt.delete(this.k.codec.txid(tx)); // last: #madeIn needs them
     const spender = new Map(block.transactions.slice(1).flatMap((tx) => { const txid = this.k.codec.txid(tx); return tx.inputs.map((i) => [`${i.prevout.txid}:${i.prevout.vout}`, txid]); }));
     for (const [key, coin] of spent) { this.utxo.set(key, coin); this.#untouch(this.addressOf(coin.output.scriptPubKey), spender.get(key)); }
     this.byHash.delete(this.hashes[height]);
@@ -157,12 +159,16 @@ export class Chain {
       this.txAt.set(txid, { height, index });
       if (index > 0) tx.inputs.forEach((inp, vin) => {
         const key = `${inp.prevout.txid}:${inp.prevout.vout}`;
-        const coin = this.utxo.get(key);
-        if (coin) { this.#touch(this.addressOf(coin.output.scriptPubKey), txid); this.spentBy.set(key, { txid, vin, height }); }
+        // an older coin, or one made earlier in this same block
+        const from = this.utxo.get(key)?.output ?? this.#madeIn(block, height, inp.prevout);
+        if (from) { this.#touch(this.addressOf(from.scriptPubKey), txid); this.spentBy.set(key, { txid, vin, height }); }
       });
       for (const o of tx.outputs) this.#touch(this.addressOf(o.scriptPubKey), txid);
     });
   }
+
+  // the output `prevout` names, if a transaction of this block made it
+  #madeIn(block, height, { txid, vout }) { const at = this.txAt.get(txid); return at?.height === height ? block.transactions[at.index].outputs[vout] : null; }
 
   #touch(addr, txid) { if (!addr) return; let s = this.byAddr.get(addr); if (!s) this.byAddr.set(addr, s = new Set()); s.add(txid); }
 

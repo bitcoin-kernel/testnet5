@@ -1,0 +1,67 @@
+// The wallet's view of an address, on real mined regtest blocks: rewards, their 100-block wait, spends, reorgs.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { k, genesis, hash, miner, mine } from './helpers/regtest.js';
+import { Chain } from '../src/chain.js';
+import { walletView, coinsText, MATURITY } from '../src/wallet.js';
+
+const REWARD = 50e8;
+// these scripts have no address, so the chain here uses the script itself as one
+const MINE = '5151', OTHER = '5152';
+class Named extends Chain { addressOf(spk) { return spk; } }
+const build = (blocks) => { const c = new Named(k); blocks.forEach((b, i) => (i ? c.connect(b) : c.setGenesis(b))); return c; };
+const view = (c, spk = MINE, o) => walletView(c, spk, spk, o);
+
+// block `at` on `base` that also spends the reward of block 1: `keep` back to us, the rest (less 1,000 sats) to OTHER
+function spendAt(base, keep) {
+  const prev = base.at(-1), txid = k.codec.txid(base[1].transactions[0]);
+  const tx = { version: 2, inputs: [{ prevout: { txid, vout: 0 }, scriptSig: '', sequence: 0xffffffff }],
+    outputs: [{ value: keep, scriptPubKey: MINE }, { value: REWARD - keep - 1000, scriptPubKey: OTHER }], locktime: 0 };
+  return [...base, miner.mine({ prevHash: hash(prev), height: base.length, bits: 0x207fffff, time: prev.header.time + 600, scriptPubKey: '5153', transactions: [tx], fees: 1000 }).block];
+}
+
+test('an address nobody has used is empty', () => {
+  assert.deepEqual(view(build([genesis]), '5159'), { value: 0, spendable: 0, coins: 0, txs: 0, history: [] });
+});
+
+test('a reward counts at once and is spendable with 100 blocks on top', () => {
+  const blocks = mine(mine([genesis], 1, '51'), MATURITY, '52');
+  const c = build(blocks.slice(0, -1));
+  assert.deepEqual([view(c).value, view(c).spendable, view(c).history[0].wait], [REWARD, 0, 1]);
+  c.connect(blocks.at(-1));
+  assert.deepEqual([view(c).value, view(c).spendable, view(c).history[0].wait], [REWARD, REWARD, 0]);
+});
+
+test('a spend shows what left, with the change counted back in, and a reorg undoes it', () => {
+  const base = mine(mine([genesis], 1, '51'), MATURITY, '52'), blocks = spendAt(base, 20e8);
+  const c = build(blocks), v = view(c);
+  assert.deepEqual([v.value, v.spendable, v.coins, v.txs], [20e8, 20e8, 1, 2]);
+  assert.deepEqual(v.history.map((h) => [h.height, h.delta, h.coinbase]), [[102, 20e8 - REWARD, false], [1, REWARD, true]]);
+  assert.equal(v.history.reduce((s, h) => s + h.delta, 0), v.value);
+  assert.equal(view(c, OTHER, { limit: 1e9 }).history[0].delta, 30e8 - 1000);
+  c.truncate(101);
+  assert.deepEqual([view(c).value, view(c).txs], [REWARD, 1]);
+});
+
+test('a coin that arrives and leaves in the same block: both show, and a reorg forgets both', () => {
+  const base = mine(mine([genesis], 1, '51'), MATURITY, '52'), prev = base.at(-1);
+  const pay = (txid, value, scriptPubKey) => ({ version: 2, inputs: [{ prevout: { txid, vout: 0 }, scriptSig: '', sequence: 0xffffffff }], outputs: [{ value, scriptPubKey }], locktime: 0 });
+  const a = pay(k.codec.txid(base[1].transactions[0]), REWARD - 1000, '5154'), b = pay(k.codec.txid(a), REWARD - 2000, OTHER);
+  const c = build(base), before = new Map(c.byAddr);
+  c.connect(miner.mine({ prevHash: hash(prev), height: base.length, bits: 0x207fffff, time: prev.header.time + 600, scriptPubKey: '5153', transactions: [a, b], fees: 2000 }).block);
+  const v = view(c, '5154');
+  assert.deepEqual([v.value, v.coins, v.history.map((h) => h.delta)], [0, 0, [1000 - REWARD, REWARD - 1000]]);
+  assert.equal(c.spentBy.get(`${k.codec.txid(a)}:0`).txid, k.codec.txid(b));
+  c.truncate(base.length - 1);
+  assert.deepEqual([view(c, '5154').txs, c.spentBy.size], [0, 0]);
+  assert.deepEqual([...c.byAddr.keys()].sort(), [...before.keys()].sort());
+});
+
+test('the history is newest first and cut at the limit; the balance is not', () => {
+  const v = view(build(mine([genesis], 8, '51')), MINE, { limit: 3 });
+  assert.deepEqual([v.history.map((h) => h.height), v.txs, v.value], [[8, 7, 6], 8, 8 * REWARD]);
+});
+
+test('amounts are written exactly', () => {
+  assert.deepEqual([0, 1, -1, 1e8, 150000000, -2999999000, 21e14].map(coinsText), ['0', '0.00000001', '-0.00000001', '1', '1.5', '-29.99999', '21,000,000']);
+});
