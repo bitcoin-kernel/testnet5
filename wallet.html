@@ -398,11 +398,11 @@
 
   function planned() {
     if (node.busy) throw new Error('please wait until every block is checked');
+    const name = $('to').value.trim(), key = nostrKey(name), to = key ? node.k.script.classify(`5120${key}`).address : name; // first: it warns about a secret key
     const amount = all ? null : parseCoins($('amount').value);
     if (amount === null && !all) throw new Error('type an amount like 0.5, with a dot');
-    const name = $('to').value.trim(), key = nostrKey(name), to = key ? node.k.script.classify(`5120${key}`).address : name;
     const p = planPayment(node.chain, { ...me, to, amount, rate: Number($('rate').value), locked: new Set(waiting().flatMap((w) => w.inputs)) }, api.addressToScript);
-    return key ? { ...p, name } : p;
+    return key ? { ...p, name, npub: npubOf(key) } : p;
   }
 
   // The fee and total while typing. What is wrong with the form is said only when it is asked for.
@@ -416,7 +416,7 @@
     problem('senderr'); say('');
     try {
       plan = planned();
-      const rows = [['Pay', coinsText(plan.amount)], ...(plan.name ? [['To', el('span', { style: 'overflow-wrap:anywhere' }, plan.name)], ['Which is', fours(plan.to)]] : [['To', fours(plan.to)]]), ['Fee', coinsText(plan.fee)], ['Leaves your wallet', coinsText(plan.amount + plan.fee)]];
+      const rows = [['Pay', coinsText(plan.amount)], ...(plan.name ? [['To', el('span', { style: 'overflow-wrap:anywhere' }, plan.name)], ...(/npub1/i.test(plan.name) ? [] : [['As an npub', el('span', { style: 'overflow-wrap:anywhere' }, plan.npub)]]), ['Its address', fours(plan.to)]] : [['To', fours(plan.to)]]), ['Fee', coinsText(plan.fee)], ['Leaves your wallet', coinsText(plan.amount + plan.fee)]];
       if (plan.change) rows.push(['Comes back as change', coinsText(plan.change)]);
       rows.push(['Coins used', fmt(plan.inputs.length)]);
       $('sum').replaceChildren(...rows.map((r) => el('tr', {}, ...r.map((x) => el('td', {}, x)))));
@@ -492,7 +492,7 @@
   $('another').onclick = () => go('add');
   $('keys').onchange = () => choose($('keys').value);
   const copy = (id, label, text, no) => { $(id).onclick = async () => {
-    try { await navigator.clipboard.writeText(text()); $(id).textContent = 'Copied'; } catch { $(id).textContent = no; }
+    try { await navigator.clipboard.writeText(text()); $(id).textContent = 'Copied'; } catch { $(id).textContent = no; if (id !== 'copy' && id !== 'copylink') $('npub').textContent = text(); } // then it can be selected
     setTimeout(() => { $(id).textContent = label; }, 1500);
   }; };
   copy('copy', 'Copy address', () => me.address, 'Select it and copy'); copy('copynpub', 'Copy npub', () => npubOf(me.script.slice(4)), 'Not allowed'); copy('copydid', 'Copy DID', () => didOf(me.script.slice(4)), 'Not allowed'); copy('copylink', 'Copy payment link', payLink, 'The browser did not allow it');
