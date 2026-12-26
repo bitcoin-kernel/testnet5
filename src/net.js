@@ -110,10 +110,12 @@ export class Net {
   }
 
   // Broadcast: admit, then announce to every peer by sending the transaction itself. One already in the
-  // pool is sent again. With no peers it would reach nobody, so that is an error.
+  // pool is sent again, and one in a block needs nothing. A new one would reach nobody without peers: an error.
   broadcast(tx) {
-    if (!this.peers.size) throw new Error('the node has no peers right now');
-    const txid = this.k.codec.txid(tx), why = !this.mempool.has(txid) && this.admit(tx);
+    const txid = this.k.codec.txid(tx), known = this.mempool.has(txid);
+    if (this.chain.txAt?.has(txid)) return txid;
+    if (!known && !this.peers.size) throw new Error('the node has no peers right now');
+    const why = !known && this.admit(tx);
     if (why) throw new Error(why);
     this.mempool.set(txid, tx);
     for (const p of this.peers.values()) p.send('tx', tx);

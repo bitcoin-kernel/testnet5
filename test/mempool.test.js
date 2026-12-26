@@ -28,6 +28,9 @@ test('broadcast: an error without peers; a transaction already in the pool goes 
   net.peers.set('p', { send: (cmd, t) => out.push(`${cmd} ${t.id}`) });
   assert.equal(net.broadcast(one), 't1'); assert.equal(net.broadcast(one), 't1');
   assert.deepEqual(out, ['tx t1', 'tx t1']);
+  net.peers.clear(); assert.equal(net.broadcast(one), 't1'); // it has it, peers or not
+  chain.txAt = new Map([['t9', {}]]); assert.equal(net.broadcast({ id: 't9', ...tx('gone', 1) }), 't9'); assert.ok(!net.mempool.has('t9')); // mined
+  net.peers.set('p', { send: () => {} });
   assert.throws(() => net.broadcast({ id: 't2', ...tx('a', 80) }), /conflicts/);
 });
 

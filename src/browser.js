@@ -15,7 +15,7 @@ const { Chain } = await import('./chain.js');
 const { nostrTip, tipIn } = await import('./nip333.js');
 const { splitBlocks } = await import('./epoch-file.js');
 export const { addressToScript } = await import(`${ENGINE}/codec/script.js`);
-const { verifyNostrEvent } = await import(`${ENGINE}/codec/nostr.js`);
+export const { verifyNostrEvent } = await import(`${ENGINE}/codec/nostr.js`);
 
 const EPOCHS = new URL('../epochs/', import.meta.url);
 // the open epoch (blocks after the last sealed file), rebuilt by tools/publish-current.js on our R2 bucket

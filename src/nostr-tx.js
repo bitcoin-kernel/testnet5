@@ -24,6 +24,21 @@ export function paymentsIn(magic, e) {
   return tag('transactions').slice(1).filter((h) => typeof h === 'string' && h.length >= MIN_HEX && h.length <= MAX_HEX && h.length % 2 === 0 && /^[0-9a-f]+$/.test(h)).slice(0, 5);
 }
 
+// A listening node's answer to a payment, also ephemeral. It names the payment by the hash of its bytes, so it can't
+// be turned against another one, and counts only when signed by a key we know: anyone can post on a relay,
+// and a false "refused" could make someone pay twice.
+export const REPLY = { kind: 28334, pubkey: 'c5a38a5976a458080a4892cf47aceb732d27290046b1a09d7d8e1d32a4583ed5' };
+export const hashOf = async (hex) => hexOf(new Uint8Array(await crypto.subtle.digest('SHA-256', Uint8Array.from(hex.match(/../g), (x) => parseInt(x, 16)))));
+// without its id and signature
+export const replyEvent = (magic, hash, ok, why, pubkey, now = Math.floor(Date.now() / 1000)) => ({ kind: REPLY.kind, pubkey, created_at: now,
+  tags: [['magic', magic], ['x', hash], ['status', ok ? 'taken' : 'refused']], content: ok ? '' : why.slice(0, 100) });
+// -> { hash, ok, why, at }, or null. The signature is not checked here: do that when the hash is one of ours.
+export function replyIn(magic, e, now = Date.now() / 1000) {
+  const tag = (name) => (Array.isArray(e?.tags) ? e.tags : []).find((t) => Array.isArray(t) && t[0] === name)?.[1], status = tag('status');
+  if (!REPLY.pubkey || e?.kind !== REPLY.kind || e.pubkey !== REPLY.pubkey || tag('magic') !== magic || !(Math.abs(now - e.created_at) < 600) || !['taken', 'refused'].includes(status)) return null;
+  return { hash: tag('x'), ok: status === 'taken', why: String(e.content).slice(0, 100), at: e.created_at };
+}
+
 // Give an event to one relay. -> true when the relay says it took it
 export const post = (url, event, timeoutMs = 10000) => new Promise((resolve) => {
   let ws;
@@ -38,16 +53,16 @@ export const post = (url, event, timeoutMs = 10000) => new Promise((resolve) => 
 // Listen on one relay for good. Asks again every few minutes, which also shows a connection that died
 // quietly. When connections keep failing it waits longer each time (up to 10 minutes), so a relay that is down or
 // turns us away isn't pestered. `also`: more filters to ask for on the same connection; payments: false
-// leaves only those. -> a function that stops it
+// leaves only those. -> a function that stops it, with .send(event) to post on the same connection
 export function listen(url, onEvent, { log = () => {}, again = 300000, first = 5000, also = [], payments = true } = {}) {
-  let wait = first, stop = () => {};
+  let wait = first, stop = () => {}, send = () => {};
   const open = () => {
     let ws, beat, quiet, ended = false;
     const since = Date.now();
     stop = () => { ended = true; clearInterval(beat); clearTimeout(quiet); try { ws?.close(); } catch {} };
     const end = (why) => {
       if (ended) return;
-      ended = true; clearInterval(beat); clearTimeout(quiet);
+      ended = true; clearInterval(beat); clearTimeout(quiet); send = () => {};
       try { ws?.close(); } catch {}
       if (Date.now() - since > 60000) wait = first;
       log(`${url}: ${why}; trying again in ${Math.round(wait / 1000)} s`);
@@ -59,15 +74,16 @@ export function listen(url, onEvent, { log = () => {}, again = 300000, first = 5
     };
     quiet = setTimeout(end, 30000, 'no connection');
     try { ws = new WebSocket(url); } catch (e) { return end(e.message); }
-    ws.onopen = () => { log(`${url}: connected`); ask(); beat = setInterval(ask, again); };
+    ws.onopen = () => { log(`${url}: connected`); send = (event) => { try { ws.send(JSON.stringify(['EVENT', event])); } catch {} }; ask(); beat = setInterval(ask, again); };
     ws.onmessage = (m) => {
       let a; try { a = JSON.parse(m.data); } catch { return; }
       if (a?.[0] === 'EVENT') onEvent(a[2]);
       if (a?.[0] === 'EOSE') clearTimeout(quiet);
+      if (a?.[0] === 'OK' && a[2] === false) log(`${url}: did not take our event: ${String(a[3]).slice(0, 100)}`);
       if (a?.[0] === 'CLOSED') end(`turned away: ${typeof a[2] === 'string' ? a[2].slice(0, 100) : ''}`);
     };
     ws.onerror = ws.onclose = () => end('closed');
   };
   open();
-  return () => stop();
+  return Object.assign(() => stop(), { send: (event) => send(event) });
 }
