@@ -51,7 +51,8 @@ export class Chain {
   }
 
   // Put back a block that was checked before. Only what ties it to the chain is looked at (its link to the
-  // tip and its transactions' merkle root), so a run of these is right when the last hash is the one expected.
+  // tip and its transactions' merkle root), so a run of these is right when the last hash
+  // is the one expected. Witness data isn't covered by that; nothing here uses it afterwards.
   restore(block) {
     const { codec } = this.k, { header, transactions } = block, txids = transactions.map((tx) => codec.txid(tx));
     if (header.prevBlockHash !== this.tip || codec.merkleRoot(txids) !== header.merkleRoot) throw new Error(`block ${this.blocks.length} is not the one that was checked`);

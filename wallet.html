@@ -180,7 +180,7 @@
     <div class="card">
       <h2>Loading</h2>
       <div class="set"><label for="fast"><b>Fast loading</b><small>Skips scripts and signatures up to block 10,000, and checks everything else. The first time takes about 30 seconds instead of 3 minutes. Switch it off to check every signature, from the next time you open the page.</small></label><input type="checkbox" role="switch" class="sw" id="fast"></div>
-      <div class="set"><div><b>Blocks already checked</b><small>This browser remembers them, so opening the wallet only checks new ones.</small></div><button class="small" id="recheck">Check again</button></div>
+      <div class="set"><div><b>Blocks already checked</b><small>This browser remembers them, so opening the wallet only checks new ones.</small></div><button class="small" id="recheck" disabled>Check again</button></div>
     </div>
     <div class="card">
       <h2>Sending</h2>
@@ -400,7 +400,7 @@
     $('viahelp').textContent = own ? 'The one on this computer. The browser may ask to allow that' : 'No node of your own needed. Relays see the payment and your internet address';
     $('route').textContent = `Signed and checked in this tab, then ${own ? 'handed to the node on this computer' : 'passed on through Nostr relays'}.`;
   }
-  $('recheck').onclick = async () => { await node?.forget(); location.reload(); };
+  $('recheck').onclick = async () => { await node.forget().catch(() => {}); location.reload(); };
   $('fast').onchange = () => set({ full: !$('fast').checked });
   $('via').onchange = () => { set({ via: $('via').value }); drawSettings(); };
   $('usual').onchange = () => {
@@ -435,7 +435,8 @@
     if (n.progress != null) $('bar').style.width = `${n.progress * 100}%`;
     $('track').style.visibility = n.busy ? '' : 'hidden';
     const assumed = n.busy || n.assumedTo == null ? '' : `, signatures only after ${fmt(n.assumedTo)}`;
-    if (n.busy) status(n.progress != null ? `Checking ${Math.floor(n.progress * 100)}%` : 'Checking…', `Checking blocks${n.skipping ? ' without signatures' : ''}: ${fmt(height)}${top ? ` of ${fmt(top)}` : ''}.`);
+    if (n.opening) status(n.progress != null ? `Opening ${Math.floor(n.progress * 100)}%` : 'Opening…', `Putting back blocks this browser has checked: ${fmt(height)}${top ? ` of ${fmt(top)}` : ''}.`);
+    else if (n.busy) status(n.progress != null ? `Checking ${Math.floor(n.progress * 100)}%` : 'Checking…', `Checking blocks${n.skipping ? ' without signatures' : ''}: ${fmt(height)}${top ? ` of ${fmt(top)}` : ''}.`);
     else status(`Block ${fmt(height)}`, `Every block checked, up to ${fmt(height)}${assumed}.`, 'ok');
     if (!n.busy || Date.now() - drawn > 2000) draw();
   }
@@ -450,6 +451,7 @@
     // fast loading: wallet.html?assumevalid=<block hash>, or the setting (see BrowserNode); the page says so when it is used
     const assumeValid = new URLSearchParams(location.search).get('assumevalid')?.toLowerCase() ?? (settings().full ? null : BLOCK_10000);
     node = new api.BrowserNode({ onUpdate, assumeValid, quick: true, log: (s) => console.log(s) });
+    $('recheck').disabled = false;
     await node.start();
   } catch (e) { status('Stopped', `Stopped: ${e.message}`, 'bad'); say(`Stopped: ${e.message}`); }
 </script>

@@ -92,7 +92,7 @@ export class BrowserNode {
       this.stats.cached++;
       await this.#breathe();
     }
-    await this.#save([], h);
+    await this.#save([], h < cached.length ? h : null); // null: another tab may have stored more by now
     // 2. the sealed epochs we do not have yet, one file each
     const index = await sealed;
     for (const e of index.epochs) {
@@ -202,9 +202,10 @@ export class BrowserNode {
   }
 
   // Blocks checked before go back without being checked again. -> the height to go on from: 0 when there is
-  // nothing to go by, or when they don't lead to the block that was noted.
+  // nothing to go by, or when they don't lead to the block that was noted. `opening` is true meanwhile.
   async #putBack(cached, checked) {
     if (checked?.rules !== RULES || (checked.assumed !== null && checked.assumed !== this.assumeValid)) return 0;
+    this.opening = true;
     try {
       for (let h = 0; h <= checked.height; h++) {
         const block = this.k.codec.decode('Block', cached[h]);
@@ -220,7 +221,7 @@ export class BrowserNode {
       this.log(`stored blocks are not as they were checked, checking them again: ${e.message}`);
       this.chain.reset(); this.stats.bytes = 0;
       return 0;
-    }
+    } finally { this.opening = false; }
   }
 
   // Store checked blocks ([height, hex] pairs) and note how far we are; dropFrom: first drop what is stored from there on.
@@ -235,7 +236,11 @@ export class BrowserNode {
   }
 
   // Check every stored block again on the next load.
-  async forget() { if (this.db) await store(this.db, 'readwrite', (s) => s.delete('checked')); }
+  async forget() {
+    const db = this.db ?? await openDb();
+    this.db = null; // this page stores nothing more, or it would note them as checked again
+    await store(db, 'readwrite', (s) => s.delete('checked'));
+  }
 
   #connect(blockHex, height) {
     const t0 = performance.now();
