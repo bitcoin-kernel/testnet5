@@ -1,7 +1,7 @@
 // The testnet5 node in a browser tab. Blocks come in bulk, as sealed epoch files (one per completed
 // difficulty period), listed in epochs/index.json; the tab validates every block with the bitcoin-kernel
 // engine and BIP54, so the files are transport, not trust. Validated blocks are kept in IndexedDB,
-// so a reload downloads nothing: it validates the local copy again, or with `quick` only what is new.
+// so a reload downloads only what is new. With `quick` that is also all it validates; without, everything again.
 //
 // Blocks after the last sealed file come the same way, as one "current" file on our R2 bucket. We look there
 // every 10 minutes, and when a page passes on an announcement from Nostr (announced); once we have most of it,

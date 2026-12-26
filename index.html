@@ -47,6 +47,7 @@
   .look form{display:flex;gap:10px}
   .look input{flex:1;min-width:0;padding:11px 13px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--fg);font:14px var(--mono)}
   .look input:focus{outline:none;border-color:var(--ac);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 20%,transparent)}
+  .how button{margin-top:12px;padding:8px 14px;border:1px solid var(--bd);border-radius:10px;background:var(--pan);color:var(--fg);font:600 13.5px var(--body);cursor:pointer}
   .look button{padding:0 18px;border:0;border-radius:10px;background:var(--fg);color:var(--bg);font:600 14px var(--body);cursor:pointer}
   #result{margin:12px 0 0;font:14px/1.6 var(--mono);color:var(--mut);min-height:1.6em}
   #result b{color:var(--fg)}
@@ -92,10 +93,10 @@
   <div class="how">
     <div><h3>Rules, not trust</h3><p>Proof of work, difficulty with no 20-minute exception, scripts, and BIP54's cleanups: timewarp, 64-byte transactions, coinbase locktime, sigop limit.</p></div>
     <div><h3>Small enough</h3><p>Testnet5 is a few thousand blocks, so the whole set of unspent coins fits in a tab. No snapshot, nothing to trust about the starting point.</p></div>
-    <div><h3>Kept locally</h3><p>Blocks stay in this browser. A reload checks them again from the local copy and downloads nothing.</p></div>
+    <div><h3>Kept locally</h3><p>Blocks stay in this browser, with a note of how far it has checked them. The next visit puts those back and checks only what is new.</p><button id="recheck" disabled>Check everything again</button></div>
   </div>
 
-  <footer>Blocks: sealed epoch files (<a href="./epochs/index.json">index</a>), then the newest ones as one file from our bucket, looked at every 10 minutes (<a href="https://pub-8cae8bad22cf4f44b22188af9b1c0064.r2.dev/testnet5/current.json">current</a>). Network tip: the signed NIP-333 headers event (<code>d=tbtc5</code>) on Nostr relays, checked in the tab. Engine: <a href="https://github.com/bitcoin-desktop/schema">bitcoin-desktop/schema</a>, the same version as the node. Node: <a href="https://github.com/bitcoin-kernel/testnet5">bitcoin-kernel/testnet5</a>.</footer>
+  <footer>Blocks: sealed epoch files (<a href="./epochs/index.json">index</a>), then the newest ones as one file from our bucket, fetched when Nostr announces a block, and looked at every 10 minutes (<a href="https://pub-8cae8bad22cf4f44b22188af9b1c0064.r2.dev/testnet5/current.json">current</a>). Network tip: the signed NIP-333 headers event (<code>d=tbtc5</code>) on Nostr relays, checked in the tab. Engine: <a href="https://github.com/bitcoin-desktop/schema">bitcoin-desktop/schema</a>, the same version as the node. Node: <a href="https://github.com/bitcoin-kernel/testnet5">bitcoin-kernel/testnet5</a>.</footer>
 </main>
 
 <script type="module">
@@ -115,13 +116,20 @@
     const top = n.networkTip;
     if (n.progress != null) $('bar').style.width = `${n.progress * 100}%`;
     $('dot').className = 'dot' + (n.busy ? '' : ' ok');
-    $('state').textContent = n.busy ? 'validating…'
-      : `validated to ${fmt(c.height)}` + (top ? (top > c.height ? `; Nostr says the network is at ${fmt(top)} (${fmt(top - c.height)} newer, in the next file update)`
+    $('state').textContent = n.opening ? 'putting back blocks this browser has checked…' : n.busy ? 'validating…'
+      : `validated to ${fmt(c.height)}` + (top ? (top > c.height ? `; Nostr says the network is at ${fmt(top)} (${fmt(top - c.height)} newer, on their way)`
         : top === c.height ? (n.nostr.hash === c.tip ? `; level with the signed tip on Nostr (${n.nostr.relays} relay${n.nostr.relays === 1 ? '' : 's'})` : '; DIFFERENT tip from Nostr at this height') : '; ahead of the tip on Nostr') : '');
   }
   try {
-    const { BrowserNode } = await import('./src/browser.js');
-    node = new BrowserNode({ onUpdate: render, log });
+    const [{ BrowserNode }, { NIP333 }, { listen }] = await Promise.all(['browser', 'nip333', 'nostr-tx'].map((f) => import(`./src/${f}.js`)));
+    node = new BrowserNode({ onUpdate: render, log, quick: true });
+    $('recheck').disabled = false;
+    $('recheck').onclick = async () => { await node.forget().catch(() => {}); location.reload(); };
+    let stops;
+    const hear = () => { stops ??= NIP333.relays.map((url) => listen(url, (e) => node.announced(e), { payments: false, also: [NIP333.filter] })); };
+    addEventListener('pagehide', () => { stops?.forEach((stop) => stop()); stops = null; });
+    addEventListener('pageshow', hear);
+    hear();
     log('loading the engine…');
     await node.start();
     log(`synced: ${fmt(node.chain.height)} blocks valid, ${fmt(node.chain.utxo.size)} coins`);
