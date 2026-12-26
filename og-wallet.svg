@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="DejaVu Sans, Arial, sans-serif">
+  <defs>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="14" stdDeviation="22" flood-color="#243328" flood-opacity="0.10"/>
+    </filter>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#d2e5d1" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#f7f8f3" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- warm paper, a soft green glow top right -->
+  <rect width="1200" height="630" fill="#f7f8f3"/>
+  <circle cx="1060" cy="70" r="380" fill="url(#glow)"/>
+  <rect width="1200" height="8" fill="#ed7c2c"/>
+
+  <!-- brand + eyebrow -->
+  <text x="80" y="94" font-size="30" font-weight="700" fill="#17211b" letter-spacing="-1">bitcoin<tspan fill="#ed7c2c">·</tspan>kernel</text>
+  <text x="80" y="150" font-family="DejaVu Sans Mono, monospace" font-size="17" font-weight="700" fill="#b95216" letter-spacing="3">TESTNET5 WALLET</text>
+
+  <!-- headline -->
+  <text x="76" y="246" font-size="56" font-weight="700" fill="#17211b" letter-spacing="-2.4">A wallet that</text>
+  <text x="76" y="312" font-size="56" font-weight="700" fill="#17211b" letter-spacing="-2.4">checks <tspan fill="#c2590f">every block.</tspan></text>
+  <path d="M 300 328 C 390 322 530 322 650 326" fill="none" stroke="#ed7c2c" stroke-width="4" stroke-linecap="round" opacity="0.65"/>
+
+  <!-- supporting lines -->
+  <text x="80" y="402" font-size="23" fill="#5d685f">Runs in your browser tab, with nothing to install.</text>
+  <text x="80" y="434" font-size="23" fill="#5d685f">No server is asked about your address.</text>
+
+  <!-- chips -->
+  <g font-family="DejaVu Sans Mono, monospace" font-size="16" font-weight="700">
+    <rect x="80" y="486" width="126" height="44" rx="22" fill="#ffffff" stroke="#dde3da"/>
+    <text x="143" y="514" text-anchor="middle" fill="#17211b">receive</text>
+    <rect x="220" y="486" width="96" height="44" rx="22" fill="#ffffff" stroke="#dde3da"/>
+    <text x="268" y="514" text-anchor="middle" fill="#17211b">send</text>
+    <rect x="330" y="486" width="126" height="44" rx="22" fill="#ffffff" stroke="#dde3da"/>
+    <text x="393" y="514" text-anchor="middle" fill="#17211b">Taproot</text>
+    <rect x="470" y="486" width="204" height="44" rx="22" fill="#fff0e3" stroke="#ed7c2c"/>
+    <text x="572" y="514" text-anchor="middle" fill="#b95216">test coins only</text>
+  </g>
+  <text x="80" y="582" font-family="DejaVu Sans Mono, monospace" font-size="19" fill="#5d685f">bitcoin-kernel.com/testnet5/wallet.html</text>
+
+  <!-- wallet card -->
+  <g filter="url(#soft)">
+    <rect x="800" y="168" width="320" height="372" rx="26" fill="#fffdf8" stroke="#ced7cb"/>
+  </g>
+  <circle cx="832" cy="208" r="6" fill="#2f7a45"/>
+  <circle cx="832" cy="208" r="11" fill="#2f7a45" opacity="0.15"/>
+  <text x="850" y="214" font-family="DejaVu Sans Mono, monospace" font-size="15" font-weight="700" fill="#566156" letter-spacing="1.5">EVERY BLOCK CHECKED</text>
+  <line x1="800" y1="236" x2="1120" y2="236" stroke="#e6ebe2"/>
+
+  <text x="828" y="282" font-family="DejaVu Sans Mono, monospace" font-size="13" font-weight="700" fill="#5d685f" letter-spacing="1.5">BALANCE</text>
+  <text x="828" y="334" font-size="50" font-weight="700" fill="#17211b" letter-spacing="-2">1.5 <tspan font-size="22" fill="#5d685f" letter-spacing="-0.5">tBTC5</tspan></text>
+  <line x1="828" y1="362" x2="1092" y2="362" stroke="#e6ebe2"/>
+
+  <text x="828" y="400" font-size="19" fill="#17211b">Received</text>
+  <text x="1092" y="400" font-size="19" font-weight="700" text-anchor="end" fill="#2f7a45">+2</text>
+  <text x="828" y="436" font-size="19" fill="#17211b">Sent</text>
+  <text x="1092" y="436" font-size="19" font-weight="700" text-anchor="end" fill="#17211b">-0.5</text>
+
+  <rect x="828" y="466" width="126" height="46" rx="12" fill="#17211b"/>
+  <text x="891" y="495" font-size="17" font-weight="700" text-anchor="middle" fill="#f7f8f3">Send</text>
+  <rect x="966" y="466" width="126" height="46" rx="12" fill="#f7f8f3" stroke="#dde3da"/>
+  <text x="1029" y="495" font-size="17" font-weight="700" text-anchor="middle" fill="#17211b">Receive</text>
+</svg>
