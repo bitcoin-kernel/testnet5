@@ -44,3 +44,16 @@ export function parseCoins(text) {
   const t = String(text).trim(), m = (/^\d{1,3}(,\d{3})+\./.test(t) ? t.replaceAll(',', '') : t).match(/^(\d{1,8})?(?:\.(\d{0,8}))?$/);
   return m && (m[1] || m[2]) ? Number((m[1] ?? '') + (m[2] ?? '').padEnd(8, '0')) : null;
 }
+
+// A payment request as a bitcoin: URI (BIP21), with an amount or without.
+export const requestText = (address, sats) => `bitcoin:${address}${sats ? `?amount=${coinsText(sats).replaceAll(',', '')}` : ''}`;
+
+// -> { to, sats: a number or null }, or null when it isn't a request we understand in full
+export function parseRequest(text) {
+  const m = String(text).trim().match(/^bitcoin:([a-z0-9]{14,100})(?:\?(.*))?$/i);
+  if (!m) return null;
+  const params = new URLSearchParams(m[2] ?? ''), amount = params.get('amount');
+  if ([...params.keys()].some((name) => name.startsWith('req-'))) return null; // something it requires, and we don't know
+  if (amount !== null && !/^\d{1,8}(\.\d{1,8})?$/.test(amount)) return null;
+  return { to: /^TB1/.test(m[1]) ? m[1].toLowerCase() : m[1], sats: amount === null ? null : parseCoins(amount) };
+}

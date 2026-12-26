@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { k, genesis, hash, miner, mine } from './helpers/regtest.js';
 import { Chain } from '../src/chain.js';
-import { walletView, coinsText, MATURITY } from '../src/wallet.js';
+import { walletView, coinsText, requestText, parseRequest, MATURITY } from '../src/wallet.js';
 
 const REWARD = 50e8;
 // these scripts have no address, so the chain here uses the script itself as one
@@ -64,4 +64,12 @@ test('the history is newest first and cut at the limit; the balance is not', () 
 
 test('amounts are written exactly', () => {
   assert.deepEqual([0, 1, -1, 1e8, 150000000, -2999999000, 21e14].map(coinsText), ['0', '0.00000001', '-0.00000001', '1', '1.5', '-29.99999', '21,000,000']);
+});
+
+test('payment requests: written and read back, and nothing half understood', () => {
+  const a = 'tb1phf2wag3s805jz92a7yxpt2nh7vpk89rj0mscnrx9rzlatwr798xqlk2w2w';
+  assert.equal(requestText(a, 40000000), `bitcoin:${a}?amount=0.4`); assert.equal(requestText(a, null), `bitcoin:${a}`);
+  for (const sats of [1, 40000000, 123456789012, 2099999999999999, null]) assert.deepEqual(parseRequest(requestText(a, sats)), { to: a, sats });
+  assert.deepEqual(parseRequest(`BITCOIN:${a.toUpperCase()}?amount=1.50&label=Rent%20%26%20more`), { to: a, sats: 150000000 });
+  for (const bad of ['', a, 'send', `bitcoin:${a}?amount=1,5`, `bitcoin:${a}?amount=-1`, `bitcoin:${a}?amount=1e3`, `bitcoin:${a}?amount=`, `bitcoin:${a}?amount=0.123456789`, `bitcoin:${a}?req-pin=1`, 'bitcoin:?amount=1', `javascript:${a}`, `bitcoin:${a}<b>`]) assert.equal(parseRequest(bad), null, bad);
 });
