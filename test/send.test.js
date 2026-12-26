@@ -7,7 +7,7 @@ import { taggedHash, hexToBytes, bytesToHex } from '@bitcoin-desktop/schema/code
 import { k, genesis, hash, miner } from './helpers/regtest.js';
 import { Chain } from '../src/chain.js';
 import { walletView, coinsOf, parseCoins } from '../src/wallet.js';
-import { planPayment, signPayment, stillWaiting, weightOf, dustOf } from '../src/send.js';
+import { planPayment, signPayment, stillWaiting, paymentTo, weightOf, dustOf } from '../src/send.js';
 
 // a plain BIP340 signer for the tests (fixed nonces: never for real keys)
 const big = (b) => BigInt('0x' + bytesToHex(b)), bytes = (n) => hexToBytes(n.toString(16).padStart(64, '0'));
@@ -108,4 +108,33 @@ test('a payment waits until it is mined, or until its coin is spent another way'
 test('typed amounts', () => {
   assert.deepEqual(['1', '1.5', '.00000001', '19,542.60292491', '0', '1,5', '0,50', '1,500', '1,50.5', '', '.', '1.123456789', '-1', '1e3', 'x'].map(parseCoins),
     [1e8, 15e7, 1, 1954260292491, 0, null, null, null, null, null, null, null, null, null, null]);
+});
+
+test('a payment on its way in: shown only when it could be mined, and only to who gets it', async () => {
+  const c = rich(2), p = plan(c), { txid, hex } = await signPayment(c, p, me.priv, sign), tx = k.codec.decode('Transaction', hex);
+  const as = (change) => { const t = structuredClone(tx); change(t); return bytesToHex(k.codec.encode('Transaction', t)); }, to = (h, w = you) => paymentTo(c, h, w.script);
+  assert.deepEqual(to(hex), { txid, amount: COIN, inputs: p.inputs.map((i) => i.key) });
+  assert.equal(to(hex, me), null); // its change is not a payment
+  assert.equal(to(hex, wallet('0b'.repeat(32))), null);
+  assert.equal(to(as((t) => { t.outputs[0].value += 1; })), null); // the signature is for another amount
+  assert.equal(to(as((t) => { t.witness[0] = []; })), null);
+  assert.equal(to(as((t) => { t.inputs[0].prevout.txid = 'ab'.repeat(32); })), null); // no such coin
+  for (const junk of ['', 'zz', 'ab'.repeat(70), hex.slice(0, -2), hex + '00']) assert.equal(to(junk), null, junk);
+  mineTx(c, hex, p.fee); assert.equal(to(hex), null); // in a block: the history has it now
+});
+
+test('a payment on its way in that no block can take yet, or that is slow to check, is not shown', async () => {
+  const c = rich(1), p = plan(c), to = (h) => paymentTo(c, h, you.script);
+  const signed = async (change, chain = c) => { // the same payment with one thing changed, then signed again
+    const t = k.codec.decode('Transaction', (await signPayment(c, p, me.priv, sign)).hex); change(t);
+    const coins = t.inputs.map((i) => chain.utxo.get(`${i.prevout.txid}:${i.prevout.vout}`).output);
+    t.witness = t.inputs.map((_, i) => [bytesToHex(sign(k.interpreter.sighashTaproot(t, i, coins, 0, { cache: {} }), me.priv))]);
+    return bytesToHex(k.codec.encode('Transaction', t));
+  };
+  assert.ok(to(await signed(() => {}))); assert.ok(to(await signed((t) => { t.lockTime = c.height; })));
+  for (const at of [c.height + 1, 4102444800]) assert.equal(to(await signed((t) => { t.lockTime = at; })), null);
+  assert.equal(to(await signed((t) => { t.inputs[0].sequence = 60000; })), null);
+  add(c, { scriptPubKey: me.script }); const young = [...c.utxo.values()].find((x) => x.height === c.height).outpoint; // a reward one block old
+  assert.equal(to(await signed((t) => { t.inputs[0].prevout = young; })), null);
+  assert.equal(to((await signed(() => {})).padEnd(10002, '0')), null);
 });

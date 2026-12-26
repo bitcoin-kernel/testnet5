@@ -1,7 +1,7 @@
 // Make a payment from one Taproot address: choose the coins, sign them, and have the engine check the
 // result as a node would. Nothing here touches the network or stores anything. The engine's
 // `addressToScript` and the signer are passed in, because the page and the tests load them differently.
-import { coinsOf, coinsText } from './wallet.js';
+import { coinsOf, coinsText, MATURITY } from './wallet.js';
 
 export const MAX_RATE = 500;     // sat/vB; more is surely a slip
 const MAX_WEIGHT = 400000;       // nodes don't relay a larger transaction
@@ -72,3 +72,23 @@ export async function signPayment(chain, plan, priv, sign, pause = async () => {
 // Payments not mined yet: drop one only when a block has it, or has spent one of its coins another way.
 // (A coin this chain doesn't know yet proves nothing: another tab may be a block ahead.)
 export const stillWaiting = (chain, sent) => sent.filter((p) => !chain.txAt.has(p.txid) && !p.inputs.some((key) => chain.spentBy.has(key)));
+
+// A payment heard of before it is in a block: { txid, amount, inputs } it would pay to `script`, once its coins and
+// signatures are checked. null when it couldn't go in the next block, or is that script's own payment. Anyone
+// can send us these, so only ones that are quick to check count: small, from coins that take one signature each.
+export function paymentTo(chain, hex, script) {
+  const { codec, interpreter, blocks } = chain.k, next = chain.height + 1, cache = {};
+  if (hex.length > 10000) return null;
+  try {
+    const tx = codec.decode('Transaction', hex), inputs = tx.inputs.map(({ prevout }) => `${prevout.txid}:${prevout.vout}`);
+    const amount = sumOf(tx.outputs.filter((o) => o.scriptPubKey === script)), coins = inputs.map((key) => chain.utxo.get(key));
+    const plain = ({ output: { scriptPubKey: s } }, i) => /^0014.{40}$/.test(s) || (/^5120.{64}$/.test(s) && tx.witness[i].length === 1);
+    if (!amount || !coins.every((c, i) => c && c.output.scriptPubKey !== script && plain(c, i) && (!c.coinbase || next - c.height >= MATURITY))) return null;
+    // time locks: only a block height that has come (as Bitcoin Core's wallet sets it)
+    if (tx.lockTime >= next || tx.inputs.some(({ sequence: s }) => !(s & 0x80000000) && s & 0xffff)) return null;
+    const outs = coins.map((c) => c.output), flags = blocks.scriptFlags(next);
+    if (!blocks.validateTransaction(tx).ok || sumOf(outs) - sumOf(tx.outputs) < codec.txVsize(tx) / 10) return null; // no node takes less than 0.1 sat/vB
+    return outs.every((o, i) => interpreter.verifyInput(tx, i, o, outs, flags, { cache }).ok === true) ? { txid: codec.txid(tx), amount, inputs } : null;
+  } catch { return null; }
+}
+const sumOf = (outputs) => outputs.reduce((s, o) => s + o.value, 0);
