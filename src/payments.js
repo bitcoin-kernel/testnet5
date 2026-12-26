@@ -31,7 +31,7 @@ export function payments({ store, network: { name, relays, node, replyKey }, mag
     const before = replyTo(txid)?.at, event = await paymentEvent(magic(), hex, schnorr);
     const took = (await Promise.all(relays.map((url) => post(url, event)))).filter(Boolean).length;
     const reply = replyTo(txid); // it can be here before the slowest relay
-    const text = reply && reply.at !== before ? replied(reply) : took ? `Handed to ${took} of ${relays.length} Nostr relays, for a ${name} node to pass on. If it isn't mined within an hour, open it below and send it again.`
+    const text = reply && reply.at !== before ? replied(reply) : took ? `Handed to ${took} of ${relays.length} Nostr relays, for a ${name} node to pass on. If the next few blocks don't have it, open it below and send it again.`
       : 'No Nostr relay said that it took it, so it may not have gone out. It is kept below: open it to send it again, use your own node, or copy it.';
     return { text, before };
   }

@@ -7,6 +7,7 @@ import { planPayment, signPayment, stillWaiting, MAX_RATE } from './send.js';
 import { walletStore } from './wallet-store.js';
 import { payments } from './payments.js';
 import { notice, canNotify } from './notice.js';
+import { pace, paceText } from './pace.js';
 import { tipFilter } from './nip333.js';
 import { NETWORK } from './network.js';
 import { paymentsIn, listen, REPLY_KIND } from './nostr-tx.js';
@@ -126,7 +127,7 @@ function draw() {
   $('review').disabled = $('all').disabled = node.busy;
   preview();
   const known = people(), next = JSON.stringify([known, me.address, mine, due.map((p) => p.txid), v.history, v.txs, node.busy]);
-  if (next === listed) return; // or an unfolded row would be rebuilt under the pointer
+  if (next === listed) return drawPace(); // or an unfolded row would be rebuilt under the pointer
   listed = next;
   $('waiting').replaceChildren(...mine.map(waitingRow), ...due.map((p) => activity({ id: p.txid, cls: 'wait', what: knownAs('On its way in', 'from', p.from, known), when: 'Not in a block yet', sats: p.amount,
     more: [el('small', { textContent: 'Seen on Nostr, and its signatures are valid. The sender can still replace it until it is in a block.' })] })));
@@ -134,6 +135,7 @@ function draw() {
     when: `${new Date(h.time * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', ...(new Date(h.time * 1000).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })}${h.wait ? ` · spendable in ${h.wait} blocks` : ''}`, more: [el('small', { textContent: `In block ${fmt(h.height)}` })] })));
   $('none').hidden = v.txs + mine.length + due.length > 0 && v.txs <= v.history.length;
   $('none').textContent = v.txs ? `The latest ${v.history.length} of ${fmt(v.txs)}.` : node.busy ? 'Nothing yet; still checking blocks.' : 'Nothing yet. Your address is under Receive.';
+  drawPace();
 }
 
 function activity({ id, cls, what, when, sats, more = [] }) {
@@ -144,6 +146,14 @@ function activity({ id, cls, what, when, sats, more = [] }) {
   row.ontoggle = () => { if (row.open) open.add(id); else open.delete(id); };
   return row;
 }
+
+// While something waits for a block: how long blocks take
+function drawPace() {
+  const chain = node?.chain, wait = chain?.height > 0 && !node.busy && $('waiting').children.length > 0;
+  $('pace').hidden = !wait;
+  if (wait) $('pace').textContent = paceText(pace(chain.headers), { behind: node.networkTip > chain.height, unsure: !node.networkTip || !navigator.onLine });
+}
+setInterval(drawPace, 30000);
 
 function waitingRow(p) {
   const row = el('div', { className: 'row' }), button = (text, fn) => row.append(el('button', { className: 'small', textContent: text, onclick: (ev) => fn(ev.target) }));
