@@ -83,7 +83,7 @@
         <div class="l">Send</div>
         <form id="send" style="margin-top:10px">
           <div class="row"><input id="to" autocomplete="off" spellcheck="false" placeholder="tb1… address" aria-label="Pay to"></div>
-          <div class="row" style="margin-top:10px"><input id="amount" inputmode="decimal" autocomplete="off" placeholder="amount in tBTC5" aria-label="Amount in tBTC5"><button type="button" id="all">All</button>
+          <div class="row" style="margin-top:10px"><input id="amount" inputmode="decimal" autocomplete="off" placeholder="amount in tBTC5" aria-label="Amount in tBTC5"><button type="button" id="all" disabled>All</button>
             <label class="mut">fee <input id="rate" inputmode="decimal" value="2" style="width:4.5em"> sat/vB</label></div>
           <div class="row" style="margin-top:10px"><button class="main" id="review" disabled>Review</button></div>
         </form>
@@ -156,7 +156,7 @@
     drawn = Date.now();
     const v = walletView(chain, me.address, me.script);
     drawWaiting();
-    $('review').disabled = node.busy;
+    $('review').disabled = $('all').disabled = node.busy;
     $('value').textContent = coinsText(v.value);
     $('detail').textContent = (v.value === v.spendable ? '' : `${coinsText(v.spendable)} spendable now, ${coinsText(v.value - v.spendable)} in block rewards still waiting. `)
       + (node.busy ? `So far, up to block ${fmt(chain.height)}.` : `At block ${fmt(chain.height)}.`);
@@ -174,7 +174,7 @@
   }
 
   // ---- sending ----
-  const waiting = () => { try { return JSON.parse(localStorage.getItem(SENT) || '[]'); } catch { return []; } };
+  const waiting = () => { try { const v = JSON.parse(localStorage.getItem(SENT)); return Array.isArray(v) ? v : []; } catch { return []; } };
   const keep = (list) => localStorage.setItem(SENT, JSON.stringify(list));
   const forget = (txid) => { keep(waiting().filter((p) => p.txid !== txid)); drawWaiting(); };
   function senderr(e) { $('senderr').textContent = e?.message ?? ''; $('senderr').hidden = !e; }
@@ -198,12 +198,12 @@
 
   // Give a signed payment to the node on this computer. -> { ok, text }; ok is null when no node answered.
   async function handOver({ txid, hex }) {
-    let r;
-    try { r = await fetch(`${NODE}/tx`, { method: 'POST', body: hex }); }
-    catch { return { ok: null, text: 'No testnet5 node on this computer took it. Copy the signed payment and send it with any testnet5 node.' }; }
-    const said = await r.text();
+    const ask = (path, o) => fetch(NODE + path, { signal: AbortSignal.timeout(60000), ...o });
+    let r, said;
+    try { r = await ask('/tx', { method: 'POST', body: hex }); said = await r.text(); }
+    catch { return { ok: null, text: 'No answer from a testnet5 node on this computer, so it may not have gone out. It is kept below: send it again, or copy it to any testnet5 node.' }; }
     if (r.ok && said === txid) return { ok: true, text: 'Sent. It shows in the history once it is mined.' };
-    if (await fetch(`${NODE}/tx/${txid}`).then((x) => x.ok, () => false)) return { ok: true, text: 'The node already has it.' };
+    if (await ask(`/tx/${txid}`).then((x) => x.ok, () => false)) return { ok: true, text: 'The node already has it.' };
     return { ok: false, text: `The node refused it: ${said.slice(0, 300)}` };
   }
 
@@ -238,7 +238,7 @@
     $('go').disabled = $('back').disabled = false;
   }
 
-  $('send').onsubmit = (ev) => { ev.preventDefault(); const sats = parseCoins($('amount').value); if (sats === null) senderr(new Error('type an amount, like 0.5')); else review(sats); };
+  $('send').onsubmit = (ev) => { ev.preventDefault(); const sats = parseCoins($('amount').value); if (sats === null) senderr(new Error('type an amount like 0.5, with a dot')); else review(sats); };
   $('all').onclick = () => review(null);
   $('back').onclick = form;
   $('go').onclick = send;

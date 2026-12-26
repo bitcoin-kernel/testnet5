@@ -75,6 +75,11 @@ test('change too small to relay goes to the fee', () => {
   assert.equal(plan(c, { amount: amount(329) }).fee, two + 329);
 });
 
+test('small change that goes to the fee is allowed at the highest rate too', async () => {
+  const c = rich(1), rate = 500, amount = 50 * COIN - Math.ceil(weightOf(1, [you.script, me.script]) / 4) * rate - 329;
+  const p = plan(c, { rate, amount }); assert.equal(p.change, 0); await signPayment(c, p, me.priv, sign);
+});
+
 test('bad amounts and fee rates are refused', () => {
   const c = rich(1);
   for (const amount of [0, 329, -5, 1.5, NaN]) assert.throws(() => plan(c, { amount }), /smallest payment/);
@@ -94,12 +99,13 @@ test('a payment waits until it is mined, or until its coin is spent another way'
   const c = rich(1), p = plan(c), s = await signPayment(c, p, me.priv, sign), other = plan(c, { amount: 2 * COIN });
   const sent = [{ txid: s.txid, inputs: p.inputs.map((i) => i.key) }];
   assert.equal(stillWaiting(c, sent).length, 1);
+  const behind = new Chain(k); behind.setGenesis(genesis); assert.equal(stillWaiting(behind, sent).length, 1); // a tab that lacks the coin's block
   mineTx(c, s.hex, p.fee); assert.equal(stillWaiting(c, sent).length, 0);
   c.truncate(c.height - 1); assert.equal(stillWaiting(c, sent).length, 1);
   mineTx(c, (await signPayment(c, other, me.priv, sign)).hex, other.fee); assert.equal(stillWaiting(c, sent).length, 0);
 });
 
 test('typed amounts', () => {
-  assert.deepEqual(['1', '1.5', '.00000001', '19,542.60292491', '0', '', '.', '1.123456789', '-1', '1e3', 'x'].map(parseCoins),
-    [1e8, 15e7, 1, 1954260292491, 0, null, null, null, null, null, null]);
+  assert.deepEqual(['1', '1.5', '.00000001', '19,542.60292491', '0', '1,5', '0,50', '1,500', '1,50.5', '', '.', '1.123456789', '-1', '1e3', 'x'].map(parseCoins),
+    [1e8, 15e7, 1, 1954260292491, 0, null, null, null, null, null, null, null, null, null, null]);
 });

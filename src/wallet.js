@@ -38,8 +38,9 @@ export function coinsText(sats) {
   return (sats < 0 ? '-' : '') + Number(s.slice(0, -8)).toLocaleString('en-US') + (frac ? `.${frac}` : '');
 }
 
-// "1.5" -> sats, or null when it isn't an amount
+// "1.5" -> sats, or null when it isn't an amount. "1,5" and "1,500" could mean two things, so they are
+// refused; commas are read only in full, as this page writes them: "1,500.25".
 export function parseCoins(text) {
-  const m = String(text).trim().replaceAll(',', '').match(/^(\d{1,8})?(?:\.(\d{0,8}))?$/);
+  const t = String(text).trim(), m = (/^\d{1,3}(,\d{3})+\./.test(t) ? t.replaceAll(',', '') : t).match(/^(\d{1,8})?(?:\.(\d{0,8}))?$/);
   return m && (m[1] || m[2]) ? Number((m[1] ?? '') + (m[2] ?? '').padEnd(8, '0')) : null;
 }

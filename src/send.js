@@ -59,7 +59,8 @@ export async function signPayment(chain, plan, priv, sign, pause = async () => {
   const raw = hex(codec.encode('Transaction', tx)), sent = codec.decode('Transaction', raw), checked = {};
   const sum = (list) => list.reduce((s, o) => s + o.value, 0);
   if (!blocks.validateTransaction(sent).ok) throw new Error('the engine refused the payment');
-  if (sum(prevouts) - sum(sent.outputs) !== plan.fee || codec.txVsize(sent) * MAX_RATE + 1000 < plan.fee) throw new Error('the fee is not the one shown');
+  // (up to 22,000 sats more when the change was too small for an output of its own)
+  if (sum(prevouts) - sum(sent.outputs) !== plan.fee || codec.txVsize(sent) * MAX_RATE + 22000 < plan.fee) throw new Error('the fee is not the one shown');
   for (let i = 0; i < prevouts.length; i++) {
     const r = interpreter.verifyInput(sent, i, prevouts[i], prevouts, blocks.scriptFlags(chain.height + 1), { cache: checked });
     if (r.ok !== true) throw new Error(`the engine refused the signature of coin ${i + 1}`);
@@ -68,5 +69,6 @@ export async function signPayment(chain, plan, priv, sign, pause = async () => {
   return { txid: codec.txid(sent), hex: raw };
 }
 
-// Payments not mined yet: keep those whose coins are all still unspent.
-export const stillWaiting = (chain, sent) => sent.filter((p) => !chain.txAt.has(p.txid) && p.inputs.every((key) => chain.utxo.has(key)));
+// Payments not mined yet: drop one only when a block has it, or has spent one of its coins another way.
+// (A coin this chain doesn't know yet proves nothing: another tab may be a block ahead.)
+export const stillWaiting = (chain, sent) => sent.filter((p) => !chain.txAt.has(p.txid) && !p.inputs.some((key) => chain.spentBy.has(key)));
