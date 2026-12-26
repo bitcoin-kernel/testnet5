@@ -11,7 +11,7 @@
 //   3. only then pull in the checkout tools/publish-current.js runs from: current.bin then starts later
 // Run this in another checkout than that one, as it reads the index there.
 //
-//   node tools/build-epochs.js [--rpc http://127.0.0.1:18352] [--cookie <path>]
+//   node tools/build-epochs.js [--depth 100] [--rpc http://127.0.0.1:18352] [--cookie <path>]
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { joinBlocks } from '../src/epoch-file.js';
@@ -28,7 +28,7 @@ async function rpcBatch(calls) {
 }
 
 const INTERVAL = 2016;
-const DEPTH = 100; // blocks on top before an epoch is sealed, as a listed file never changes
+const DEPTH = Number(arg('--depth', 100)); // blocks on top before an epoch is sealed, as a listed file never changes
 const PUBLIC = 'https://pub-8cae8bad22cf4f44b22188af9b1c0064.r2.dev/testnet5/';
 const dir = new URL('../epochs/', import.meta.url);
 const index = JSON.parse(await readFile(new URL('index.json', dir), 'utf8'));

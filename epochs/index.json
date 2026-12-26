@@ -29,6 +29,26 @@
       "lastHash": "0000000000000090acdbacc727ee18db959df3a07d758d59d491fdbbca5f1039",
       "bytes": 1086132,
       "sha256": "4c0f16f83dd4ffd6c59599fbd6d33b589a67130f8411a3bf96d2c548ba6bdf75"
+    },
+    {
+      "epoch": 3,
+      "file": "https://pub-8cae8bad22cf4f44b22188af9b1c0064.r2.dev/testnet5/tbtc5-epoch-3.dat",
+      "format": "as Bitcoin Core block files: magic + u32le length + raw block, repeated",
+      "from": 6048,
+      "to": 8063,
+      "lastHash": "0000000000000022660c6c01fbee0beda7de3c2745132dc634f4f002ca5d6234",
+      "bytes": 981763,
+      "sha256": "45356769356b9d1c9941281629f9edebc1cd3ed2e394a0ab2c63f0953caf5c53"
+    },
+    {
+      "epoch": 4,
+      "file": "https://pub-8cae8bad22cf4f44b22188af9b1c0064.r2.dev/testnet5/tbtc5-epoch-4.dat",
+      "format": "as Bitcoin Core block files: magic + u32le length + raw block, repeated",
+      "from": 8064,
+      "to": 10079,
+      "lastHash": "00000000000000092a1ebcd88a8b39544a7c5cf5c4e4820ea032b51752a05136",
+      "bytes": 42236204,
+      "sha256": "6db9f2b05b34823caf1087e8cee98971bc87c3a5d8997f042642499f18097da8"
     }
   ]
 }
