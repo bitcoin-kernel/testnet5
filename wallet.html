@@ -20,197 +20,349 @@
 <meta name="twitter:description" content="Receive and send testnet5 coins from your browser tab. It checks the whole chain itself, and no server is asked about your address. Test coins only.">
 <meta name="twitter:image" content="https://bitcoin-kernel.com/testnet5/og-wallet.png?v=1">
 <style>
-  :root{--bg:#f7f8f3;--fg:#17211b;--mut:#5d685f;--bd:#dde3da;--pan:#fffdf8;--ac:#ed7c2c;--ac2:#b95216;--good:#2f7a45;--bad:#b42318;--soft:#fff0e3;
+  :root{color-scheme:light;--bg:#f7f8f3;--fg:#17211b;--mut:#5d685f;--bd:#e1e6dd;--pan:#fffefb;--ac:#ed7c2c;--ac2:#b95216;--good:#2f7a45;--bad:#b42318;--soft:#fff3e8;
     --display:Manrope,"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--body:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
-    --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--shadow:0 30px 80px rgba(36,51,40,.09),0 3px 12px rgba(36,51,40,.04)}
-  @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121815;--fg:#e8efe9;--mut:#9aa79d;--bd:#2a352e;--pan:#18201b;--ac:#f08a3e;--ac2:#f2a065;--good:#6cc48a;--bad:#ef6b5f;--soft:#2b2015;--shadow:none}}
+    --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  @media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#121815;--fg:#e8efe9;--mut:#9aa79d;--bd:#2a352e;--pan:#19221d;--ac:#f08a3e;--ac2:#f2a065;--good:#6cc48a;--bad:#ef6b5f;--soft:#2b2015}}
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 var(--body);-webkit-font-smoothing:antialiased}
-  a{color:var(--ac2);text-underline-offset:3px}
-  .wrap{max-width:920px;margin:0 auto;padding:0 16px}
-  nav{position:sticky;top:0;z-index:10;border-bottom:1px solid var(--bd);background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(18px)}
-  nav .wrap{display:flex;align-items:center;gap:18px;height:64px}
-  .brand{font:800 20px var(--display);letter-spacing:-.045em;color:var(--fg);text-decoration:none;margin-right:auto}.brand b{color:var(--ac)}
-  nav a:not(.brand){color:var(--mut);font-size:14px;text-decoration:none}nav a:not(.brand):hover{color:var(--fg)}
-  h1{font:700 clamp(36px,6vw,58px)/1.05 var(--display);letter-spacing:-.055em;margin:48px 0 0}
-  .sub{color:var(--mut);font-size:18px;max-width:40rem;margin:16px 0 0}
-  .panel{margin:32px 0 0;border:1px solid var(--bd);border-radius:22px;background:var(--pan);box-shadow:var(--shadow);overflow:hidden}
-  .head{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--bd);font:500 12px var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--mut)}
-  .dot{width:9px;height:9px;border-radius:50%;background:var(--ac);flex:none}.dot.ok{background:var(--good);box-shadow:0 0 0 4px color-mix(in srgb,var(--good) 18%,transparent)}.dot.bad{background:var(--bad)}
-  #state{margin-left:auto;text-transform:none;letter-spacing:0}
-  .bar{height:3px;background:var(--bd)}.bar i{display:block;height:100%;width:0;background:var(--ac);transition:width .3s}
-  button{padding:10px 16px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--fg);font:600 14px var(--body);cursor:pointer}
-  button.main{background:var(--fg);color:var(--bg);border-color:var(--fg)}button:hover{border-color:var(--ac)}button:disabled{opacity:.4;cursor:default;border-color:var(--bd)}
-  .sec{padding:20px;border-top:1px solid var(--bd)}.sec:first-of-type{border-top:0}
-  .l{font:500 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
-  .big{font:700 40px/1.15 var(--display);letter-spacing:-.04em;margin:4px 0 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-  .big small{font-size:18px;color:var(--mut);letter-spacing:-.02em}
-  .mut{color:var(--mut);font-size:14.5px;margin:4px 0 0}
-  .code{font:14px/1.6 var(--mono);overflow-wrap:anywhere;margin:6px 0 12px;user-select:all}
-  .row{display:flex;gap:10px;flex-wrap:wrap}
-  input,select{flex:1;min-width:0;padding:10px 13px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--fg);font:14px var(--mono)}
-  table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
-  th{text-align:left;font:500 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
-  th,td{padding:9px 12px 9px 0;border-bottom:1px solid var(--bd);vertical-align:top}td.n,th.n{text-align:right;padding-right:0;white-space:nowrap}
-  td.in{color:var(--good)}td .id{font:12px var(--mono);color:var(--mut);overflow-wrap:anywhere}
-  .note{margin:18px 0 0;padding:12px 16px;border-radius:12px;background:var(--soft);font-size:14.5px}
-  .err{color:var(--bad);font-size:14.5px;margin:10px 0 0}
   [hidden]{display:none!important}
-  footer{margin:40px 0 0;padding:20px 0 40px;border-top:1px solid var(--bd);color:var(--mut);font-size:13.5px}
+  body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 var(--body);-webkit-font-smoothing:antialiased}
+  a{color:var(--ac2);text-underline-offset:3px}
+  :focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+  .app{max-width:600px;margin:0 auto;padding:0 20px 32px}
+  header{display:flex;align-items:center;gap:12px;padding:22px 2px 16px}
+  .brand{font:800 20px var(--display);letter-spacing:-.045em;color:var(--fg);text-decoration:none}.brand b{color:var(--ac)}
+  header em{font:600 12px var(--body);color:var(--ac2);background:var(--soft);padding:3px 9px;border-radius:20px}
+  #pill{margin-left:auto;font-size:14px;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .dot{display:inline-block;width:8px;height:8px;margin-right:10px;border-radius:50%;background:var(--ac)}.dot.ok{background:var(--good);box-shadow:0 0 0 4px color-mix(in srgb,var(--good) 18%,transparent)}.dot.bad{background:var(--bad)}
+  .bar{height:3px;margin:0 2px 12px;border-radius:3px;background:var(--bd);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--ac);transition:width .3s}
+  svg.i{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  #tabs{display:flex;gap:4px;padding:4px;border-radius:14px;background:color-mix(in srgb,var(--fg) 6%,transparent)}
+  #tabs a{flex:1;display:flex;gap:8px;align-items:center;justify-content:center;padding:9px 0;border-radius:10px;font-weight:600;font-size:15px;color:var(--mut);text-decoration:none}
+  #tabs a:hover{color:var(--fg)}#tabs a[aria-current]{background:var(--pan);color:var(--fg);box-shadow:0 1px 4px rgba(36,51,40,.12)}#tabs a[aria-current] svg{color:var(--ac)}
+  main>section{display:grid;gap:16px;margin-top:20px}
+  .card{min-width:0;padding:20px 22px;border:1px solid var(--bd);border-radius:18px;background:var(--pan)}
+  h2{font:700 18px var(--display);letter-spacing:-.02em;margin:0 0 6px}
+  .mut,small{color:var(--mut);font-size:14px;line-height:1.45;margin:0}small{display:block}
+  .err{color:var(--bad);font-size:14.5px;margin:12px 0 0}
+  .note{margin:16px 0 0;padding:12px 16px;border-radius:14px;background:var(--soft);font-size:14.5px}
+  button,.btn{display:inline-flex;gap:8px;align-items:center;justify-content:center;padding:11px 18px;border:1px solid var(--bd);border-radius:12px;background:var(--pan);color:var(--fg);font:600 15px var(--body);text-decoration:none;cursor:pointer;white-space:nowrap}
+  button:hover,.btn:hover{border-color:var(--ac)}button:disabled{opacity:.4;cursor:default;border-color:var(--bd)}
+  .main{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+  .wide{width:100%;padding:14px;margin-top:18px}.small{padding:7px 14px;font-size:14px}
+  button.link{padding:0;border:0;background:none;color:var(--ac2);font-size:14.5px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  input,select{min-width:0;padding:12px 15px;border:1px solid var(--bd);border-radius:12px;background:var(--bg);color:var(--fg);font:15px var(--mono)}
+  select{font:600 14px var(--body);padding:8px 12px;max-width:100%}
+  .code{font:14px/1.6 var(--mono);overflow-wrap:anywhere;user-select:all}
+  .bal{text-align:center;padding:20px 0 6px}
+  .big{font:800 clamp(34px,10vw,54px)/1.15 var(--display);letter-spacing:-.05em;margin:2px 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.big span+span{font-size:22px;color:var(--mut);letter-spacing:-.02em}
+  .two{display:flex;gap:12px;margin:22px auto 0;max-width:340px}.two>*{flex:1}
+  .ask{display:flex;gap:16px;align-items:center;padding:14px 18px;border-radius:18px;background:var(--soft)}.ask div{flex:1}
+  .tx{border-top:1px solid var(--bd)}.tx:first-child{border-top:0}
+  .tx summary{display:flex;align-items:center;gap:14px;padding:12px 0;cursor:pointer;list-style:none}.tx summary::-webkit-details-marker{display:none}
+  .tx summary div{flex:1;min-width:0}.tx b,.set b{display:block;font-size:15px;font-weight:600}
+  .tx strong{font:700 16px var(--display);font-variant-numeric:tabular-nums}
+  .ic{width:38px;height:38px;flex:none;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--fg) 6%,transparent);color:var(--mut)}
+  .in .ic{background:color-mix(in srgb,var(--good) 13%,transparent)}.in .ic,.in strong{color:var(--good)}.wait .ic{background:var(--soft)}.wait .ic,.wait strong{color:var(--ac2)}
+  .more{padding:0 0 16px 52px;display:grid;gap:10px}.more .code{font-size:12.5px;color:var(--mut)}
+  .f{display:block;font-size:14px;font-weight:600;color:var(--mut);margin:14px 0 6px}
+  #to{width:100%}
+  .amt{display:flex;align-items:center;gap:10px;padding:0 15px;border:1px solid var(--bd);border-radius:12px;background:var(--bg)}.amt:focus-within{outline:2px solid var(--ac);outline-offset:2px}
+  .amt input{flex:1;padding:11px 0;border:0;outline:0;background:none;font:700 26px var(--display);letter-spacing:-.03em}.amt span{color:var(--mut);font-weight:600}
+  .sum{width:100%;margin-top:14px;border-collapse:collapse;font-size:14.5px;font-variant-numeric:tabular-nums}.sum td{padding:10px 0;border-bottom:1px solid var(--bd);color:var(--mut)}.sum td+td{text-align:right;color:var(--fg);font-weight:600;overflow-wrap:anywhere;text-wrap:balance;padding-left:20px}#sum td:first-child{white-space:nowrap}
+  .rate{width:4.2em;padding:5px 8px;border-radius:8px;text-align:right;font-size:14px}
+  .qr{width:min(272px,100%);margin:16px auto;padding:18px;border:1px solid var(--bd);border-radius:16px;background:#fff}.qr svg{display:block;width:100%}
+  #address{max-width:27em;margin:0 auto;font-size:15px;line-height:1.8;text-align:center}.fours>span{display:inline-block;margin:0 .3em}td .fours{font:13.5px/1.7 var(--mono)}td .fours>span{margin:0 0 0 .6em}
+  .set{display:flex;align-items:center;gap:16px;padding:13px 0;border-top:1px solid var(--bd)}h2+.set{border-top:0}.set>:first-child{flex:1;min-width:0}.set small{overflow-wrap:anywhere}
+  .sw{appearance:none;flex:none;width:46px;height:27px;padding:0;border:0;border-radius:20px;background:color-mix(in srgb,var(--fg) 22%,transparent);position:relative;cursor:pointer}.sw:before{content:"";position:absolute;left:3px;top:3px;width:21px;height:21px;border-radius:50%;background:#fff;transition:left .15s}.sw:checked{background:var(--good)}.sw:checked:before{left:22px}
+  .panel{margin:0 0 14px;padding:16px;border-radius:14px;background:var(--soft)}.panel .code{margin:12px 0}.panel .row{margin-top:12px}
+  footer{margin-top:24px;padding:16px 2px 0;border-top:1px solid var(--bd);color:var(--mut);font-size:13.5px}footer p{margin:0 0 8px}
+  @media (max-width:560px){
+    .app{padding:0 16px calc(104px + env(safe-area-inset-bottom))}
+    #tabs{position:fixed;z-index:10;left:0;right:0;bottom:0;padding:8px 8px calc(10px + env(safe-area-inset-bottom));border-radius:0;border-top:1px solid var(--bd);background:var(--pan)}
+    #tabs a{flex-direction:column;gap:3px;padding:4px 0;font-size:12px;background:none!important;box-shadow:none!important}
+    .card{padding:18px}.more{padding-left:0}
+  }
 </style>
 </head>
 <body>
-<nav><div class="wrap">
-  <a class="brand" href="https://bitcoin-kernel.com/">bitcoin<b>·</b>kernel</a>
-  <a href="./">Node</a>
-  <a href="https://github.com/bitcoin-kernel/testnet5">Source ↗</a>
-</div></nav>
+<svg hidden><defs>
+  <g id="i-wallet"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H17v3M4 7.5V17a2.5 2.5 0 0 0 2.5 2.5H20V8H6.5"/><circle cx="16" cy="13.8" r=".9" fill="currentColor"/></g>
+  <path id="i-out" d="M7 17 17 7M9 7h8v8"/><path id="i-in" d="M17 7 7 17M15 17H7V9"/>
+  <g id="i-set"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></g>
+</defs></svg>
+<div class="app">
+<header>
+  <a class="brand" href="https://bitcoin-kernel.com/">bitcoin<b>·</b>kernel</a><em>Testnet5</em>
+  <span id="pill"><i class="dot" id="dot"></i><span id="short">Starting…</span></span>
+</header>
+<div class="bar" id="track"><i id="bar"></i></div>
+<nav id="tabs" aria-label="Wallet" hidden>
+  <a href="#wallet"><svg class="i" viewBox="0 0 24 24"><use href="#i-wallet"/></svg>Wallet</a>
+  <a href="#send"><svg class="i" viewBox="0 0 24 24"><use href="#i-out"/></svg>Send</a>
+  <a href="#receive"><svg class="i" viewBox="0 0 24 24"><use href="#i-in"/></svg>Receive</a>
+  <a href="#settings"><svg class="i" viewBox="0 0 24 24"><use href="#i-set"/></svg>Settings</a>
+</nav>
 
-<main class="wrap">
-  <h1>Testnet5 wallet</h1>
-  <p class="note"><b>Test coins only.</b> Your key is kept in this browser, unencrypted. Clearing the browser's data deletes it, so save a backup.</p>
+<main>
+  <p class="note" id="sendnote" role="status" hidden></p>
 
-  <section class="panel">
-    <div class="head"><span class="dot" id="dot"></span><span id="state">starting…</span></div>
-    <div class="bar"><i id="bar"></i></div>
-
-    <div class="sec" id="setup" hidden>
-      <div class="row"><button class="main" id="make">Make a new key</button><button id="bring">I have a key</button></div>
-      <form class="row" id="import" style="margin-top:12px" hidden><input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="hex, nsec or WIF" aria-label="Private key"><button>Use this key</button></form>
+  <section data-tab="add" hidden>
+    <div class="card">
+      <h2 id="keytitle">Your testnet5 wallet</h2>
+      <p class="mut">Test coins only. The key is kept in this browser, unencrypted, and clearing the browser's data deletes it.</p>
+      <button class="main wide" id="make">Make a new key</button>
+      <button class="wide" id="bring" style="margin-top:10px">I have a key</button>
+      <form id="import" style="margin-top:16px" hidden><label class="f" for="key">Your key: hex, nsec or WIF</label><div class="row"><input id="key" type="password" autocomplete="off" spellcheck="false" style="flex:1"><button>Use it</button></div></form>
       <p class="err" id="err" role="alert" hidden></p>
-    </div>
-
-    <div id="wallet" hidden>
-      <div class="sec">
-        <div class="l">Balance</div>
-        <div class="big"><span id="value">–</span> <small>tBTC5</small></div>
-        <p class="mut" id="detail"></p>
-      </div>
-      <div class="sec">
-        <div class="l">Your address</div>
-        <div class="code" id="address"></div>
-        <div class="row"><button class="main" id="copy">Copy address</button><button id="show">Show backup key</button><button id="another">Add a key</button></div>
-        <div id="backup" hidden><p class="mut" style="margin-top:14px">Anyone with this key can spend the coins. Keep it somewhere safe. The address uses the key as it is, so a wallet that adjusts Taproot keys (BIP 86, as Bitcoin Core does) shows a different address for it.</p><div class="code" id="secret"></div></div>
-        <div class="row" id="pick" style="margin-top:12px" hidden><select id="keys" aria-label="Key"></select></div>
-      </div>
-      <div class="sec">
-        <div class="l">Send</div>
-        <form id="send" style="margin-top:10px">
-          <div class="row"><input id="to" autocomplete="off" spellcheck="false" placeholder="tb1… address" aria-label="Pay to"></div>
-          <div class="row" style="margin-top:10px"><input id="amount" inputmode="decimal" autocomplete="off" placeholder="amount in tBTC5" aria-label="Amount in tBTC5"><button type="button" id="all" disabled>All</button>
-            <label class="mut">fee <input id="rate" inputmode="decimal" value="2" style="width:4.5em"> sat/vB</label></div>
-          <div class="row" style="margin-top:10px"><button class="main" id="review" disabled>Review</button></div>
-        </form>
-        <div id="confirm" hidden>
-          <table><tbody id="sum"></tbody></table>
-          <p class="mut" style="margin:12px 0">It goes out through Nostr relays, to a testnet5 node that listens there. You can also use a node on this computer afterwards.</p>
-          <div class="row"><button class="main" id="go">Send</button><button id="back">Back</button></div>
-        </div>
-        <p class="mut" id="sendnote" role="status"></p>
-        <p class="err" id="senderr" role="alert" hidden></p>
-      </div>
-      <div class="sec" id="waitbox" hidden>
-        <div class="l">Waiting to be mined</div>
-        <div id="waiting"></div>
-      </div>
-      <div class="sec">
-        <div class="l">History</div>
-        <p class="mut" id="none"></p>
-        <table id="table" hidden><thead><tr><th>When</th><th>What</th><th class="n">tBTC5</th></tr></thead><tbody id="rows"></tbody></table>
-      </div>
     </div>
   </section>
 
-  <footer>Every block is checked in this tab, and your balance comes from those blocks. No server is asked about your address. New blocks arrive about every 10 minutes, so a payment shows up here only after it is mined and published. A payment you send is signed and checked in this tab, then handed to Nostr relays, which see it and your internet address.</footer>
+  <section data-tab="wallet" hidden>
+    <div class="bal">
+      <div class="mut">Balance</div>
+      <div class="big"><span id="value">–</span> <span>tBTC5</span></div>
+      <p class="mut" id="detail"></p>
+      <div class="two"><a class="btn main" href="#send"><svg class="i" viewBox="0 0 24 24"><use href="#i-out"/></svg>Send</a><a class="btn" href="#receive"><svg class="i" viewBox="0 0 24 24"><use href="#i-in"/></svg>Receive</a></div>
+    </div>
+    <div class="ask" id="remind" hidden><div><b>Back up your key</b><small>It is only in this browser. If its data is cleared, the coins are gone.</small></div><button class="small" id="backnow">Back up</button></div>
+    <div class="card"><h2>Activity</h2><div id="waiting"></div><div id="rows"></div><p class="mut" id="none"></p></div>
+  </section>
+
+  <section data-tab="send" hidden>
+    <div class="card">
+      <form id="pay">
+        <h2>Send tBTC5</h2>
+        <label class="f" for="to">To</label><input id="to" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="tb1…">
+        <label class="f" for="amount">Amount</label>
+        <div class="amt"><input id="amount" inputmode="decimal" autocomplete="off" placeholder="0"><span>tBTC5</span><button type="button" class="link" id="all" disabled>Send all</button></div>
+        <table class="sum"><tbody>
+          <tr><td><label>Fee, at <input class="rate" id="rate" inputmode="decimal"> sat/vB</label></td><td id="fee">–</td></tr>
+          <tr><td>Leaves your wallet</td><td id="total">–</td></tr>
+        </tbody></table>
+        <button class="main wide" id="review" disabled>Review payment</button>
+      </form>
+      <div id="confirm" hidden>
+        <h2>Check the payment</h2>
+        <table class="sum"><tbody id="sum"></tbody></table>
+        <button class="main wide" id="go">Send now</button>
+        <button class="wide" id="back" style="margin-top:10px">Back</button>
+      </div>
+      <p class="err" id="senderr" role="alert" hidden></p>
+    </div>
+    <p class="mut" id="route" style="text-align:center"></p>
+  </section>
+
+  <section data-tab="receive" hidden>
+    <div class="card" style="text-align:center">
+      <h2>Receive tBTC5</h2>
+      <div class="qr" id="qr" role="img" aria-label="Your address as a QR code" hidden></div>
+      <div class="code" id="address"></div>
+      <button class="main wide" id="copy">Copy address</button>
+    </div>
+    <p class="mut" style="text-align:center">Test coins only. A payment shows up once it is in a block, about every 10 minutes.</p>
+  </section>
+
+  <section data-tab="settings" hidden>
+    <div class="card">
+      <h2>Keys</h2>
+      <div class="set"><div><b id="name"></b><small id="brief"></small></div><select id="keys" aria-label="Key in use" hidden></select></div>
+      <div class="set"><div><b>Backup key</b><small>Whoever has it can spend the coins</small></div><button class="small" id="show">Show</button></div>
+      <div class="panel" id="backup" hidden>
+        <div id="sure"><b>Can anyone see your screen?</b><p class="mut">Check for people, screen sharing and recordings. Don't take a screenshot: write the key down or keep it in a password manager.</p><div class="row"><button class="small main" id="reveal">Nobody can: show it</button></div></div>
+        <div id="shown" hidden><div class="code" id="secret"></div><p class="mut">The address uses this key as it is. A wallet that adjusts Taproot keys (BIP 86, as Bitcoin Core does) shows a different address for it.</p><div class="row"><button class="small main" id="saved">I have saved it</button><button class="small" id="copykey">Copy</button></div></div>
+      </div>
+      <div class="set"><div><b>Add a key</b><small>A new one, or one you have</small></div><button class="small" id="another">Add</button></div>
+    </div>
+    <div class="card">
+      <h2>Loading</h2>
+      <div class="set"><label for="fast"><b>Fast loading</b><small>Skips scripts and signatures up to block 10,000, and checks everything else. About 30 seconds instead of 3 minutes. From the next time you open the page.</small></label><input type="checkbox" role="switch" class="sw" id="fast"></div>
+    </div>
+    <div class="card">
+      <h2>Sending</h2>
+      <div class="set"><label for="via"><b>Send through</b><small id="viahelp"></small></label><select id="via"><option value="nostr">Nostr relays</option><option value="node">My own node</option></select></div>
+      <div class="set"><label for="usual"><b>Usual fee</b><small>sat/vB, for new payments</small></label><input class="rate" id="usual" inputmode="decimal"></div>
+      <p class="err" id="seterr" role="alert" hidden></p>
+    </div>
+  </section>
 </main>
 
+<footer><p id="state">Starting…</p><p>Your balance comes from the blocks checked in this tab. No server is asked about your address. <a href="./">Node</a> · <a href="https://github.com/bitcoin-kernel/testnet5">Source</a></p></footer>
+</div>
+
+<script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
 <script type="module">
   import { walletView, coinsText, parseCoins } from './src/wallet.js';
-  import { planPayment, signPayment, stillWaiting } from './src/send.js';
+  import { planPayment, signPayment, stillWaiting, MAX_RATE } from './src/send.js';
   import { NIP333 } from './src/nip333.js';
   import { paymentEvent, post } from './src/nostr-tx.js';
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => Number(n).toLocaleString();
+  const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
   const CHOSEN = 'testnet5-wallet-key'; // the name of the key in use; the keys themselves are in the keyring
   const SENT = 'testnet5-wallet-sent'; // payments signed here and not mined yet: [{ from, txid, hex, to, amount, fee, inputs }]
+  const SETTINGS = 'testnet5-wallet-settings'; // { fast, via, rate, saved: [addresses whose key was backed up] }
   const NODE = 'http://127.0.0.1:3497'; // `node src/node.js --api 3497`
-  let ring, node, me, api, schnorr, plan, drawn = 0;
+  const BLOCK_10000 = '000000000000001197a0b1f32456b5e51ff3da376b80dd45008e5774b203d427'; // for fast loading
+  let ring, node, me, api, schnorr, plan, all = false, drawn = 0, listed = '';
+  const open = new Set(); // the rows of the activity list that are unfolded
 
-  function status(text, cls = '') { $('state').textContent = text; $('dot').className = `dot ${cls}`; }
-  function fail(e) { $('err').textContent = e.message; $('err').hidden = false; }
+  const stored = (key, ok, other) => { try { const v = JSON.parse(localStorage.getItem(key)); return ok(v) ? v : other; } catch { return other; } };
+  const settings = () => ({ fast: false, via: 'nostr', rate: 2, saved: [], ...stored(SETTINGS, (v) => v && typeof v === 'object', {}) });
+  const set = (change) => localStorage.setItem(SETTINGS, JSON.stringify({ ...settings(), ...change }));
+  const say = (text) => { $('sendnote').textContent = text; $('sendnote').hidden = !text; };
+  const problem = (id, e) => { $(id).textContent = e?.message ?? ''; $(id).hidden = !e; };
 
+  const fours = (address) => el('span', { className: 'fours' }, ...address.match(/.{1,4}/g).map((textContent) => el('span', { textContent }))); // easier to check; copies without gaps
+
+  // ---- tabs ----
+  const TABS = ['wallet', 'send', 'receive', 'settings'];
+  function show() {
+    const want = location.hash.slice(1), tab = !me || want === 'add' ? 'add' : TABS.includes(want) ? want : 'wallet';
+    $('tabs').hidden = !me;
+    for (const s of document.querySelectorAll('[data-tab]')) s.hidden = s.dataset.tab !== tab;
+    for (const a of $('tabs').children) { if (a.hash === `#${tab}`) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
+    $('keytitle').textContent = me ? 'Add a key' : 'Your testnet5 wallet';
+    if (tab !== 'settings') hideKey();
+  }
+  const go = (tab) => { if (location.hash !== `#${tab}`) history.pushState(null, '', `#${tab}`); show(); scrollTo(0, 0); };
+  addEventListener('hashchange', show);
+  document.addEventListener('click', (ev) => { if (ev.target.closest?.('a[href^="#"]')) say(''); });
+
+  // ---- keys ----
   function choose(name) {
     const keys = ring.list(), key = keys.find((k) => k.name === name) ?? keys[0];
-    $('setup').hidden = !!key; $('wallet').hidden = !key; $('err').hidden = true;
-    if (!key) return;
+    problem('err');
+    if (!key) return show();
     localStorage.setItem(CHOSEN, key.name);
     const { tb1p, xonly } = ring.info(key.priv);
     me = { priv: key.priv, address: tb1p, script: `5120${xonly}` };
-    $('address').textContent = tb1p;
-    $('backup').hidden = true; $('secret').textContent = ''; $('show').textContent = 'Show backup key';
+    $('address').replaceChildren(fours(tb1p));
+    $('name').textContent = key.name; $('brief').textContent = `${tb1p.slice(0, 10)}…${tb1p.slice(-6)}`;
     $('keys').replaceChildren(...keys.map((k) => new Option(k.name, k.name, false, k.name === key.name)));
-    $('pick').hidden = keys.length < 2;
-    form(); $('sendnote').textContent = '';
-    draw();
+    $('keys').hidden = keys.length < 2;
+    hideKey(); drawQr(); form(); say(''); show(); draw();
   }
 
   // Add a key under a name nobody has: the keyring replaces a key that has the same name.
   function addKey(text) {
     const keys = ring.list(), priv = ring.bytesToHex(ring.parsePrivateKey(text));
-    const had = keys.find((k) => k.priv === priv);
-    if (had) return choose(had.name);
-    let name = 'testnet5';
-    for (let n = 2; keys.some((k) => k.name === name); n++) name = `testnet5-${n}`;
-    ring.add(name, priv);
-    if (ring.get(name)?.priv !== priv) throw new Error('this browser did not keep the key');
-    choose(name);
+    let name = keys.find((k) => k.priv === priv)?.name;
+    if (!name) {
+      name = 'testnet5';
+      for (let n = 2; keys.some((k) => k.name === name); n++) name = `testnet5-${n}`;
+      ring.add(name, priv);
+      if (ring.get(name)?.priv !== priv) throw new Error('this browser did not keep the key');
+    }
+    choose(name); go('wallet');
   }
 
+  function drawQr() {
+    if (!globalThis.qrcode) return; // it is an extra: without it there is still the address
+    const q = globalThis.qrcode(0, 'M'); q.addData(me.address.toUpperCase(), 'Alphanumeric'); q.make();
+    const n = q.getModuleCount(); let d = '';
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`;
+    $('qr').innerHTML = `<svg viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges"><path fill="#17211b" d="${d}"/></svg>`;
+    $('qr').hidden = false;
+  }
+
+  function hideKey() { $('backup').hidden = $('shown').hidden = true; $('sure').hidden = false; $('secret').textContent = ''; $('show').textContent = 'Show'; }
+  const askKey = () => { hideKey(); $('backup').hidden = false; $('show').textContent = 'Hide'; };
+  const remind = () => { $('remind').hidden = settings().saved.includes(me.address); };
+
+  // ---- the wallet ----
   function draw() {
     const chain = node?.chain;
-    if (!me || !chain || chain.height < 0) return;
+    if (!me) return;
+    remind();
+    if (!chain || chain.height < 0) return;
     drawn = Date.now();
     const v = walletView(chain, me.address, me.script);
-    drawWaiting();
-    $('review').disabled = $('all').disabled = node.busy;
+    if (!node.busy) { const was = waiting(), left = stillWaiting(chain, was); if (left.length < was.length) { keep(left); say(''); } }
+    const mine = waiting().filter((p) => p.from === me.address), out = mine.reduce((s, p) => s + p.amount + p.fee, 0);
     $('value').textContent = coinsText(v.value);
-    $('detail').textContent = (v.value === v.spendable ? '' : `${coinsText(v.spendable)} spendable now, ${coinsText(v.value - v.spendable)} in block rewards still waiting. `)
-      + (node.busy ? `So far, up to block ${fmt(chain.height)}.` : `At block ${fmt(chain.height)}.`);
-    $('table').hidden = !v.txs;
-    $('none').hidden = v.txs > 0 && v.txs <= v.history.length;
-    $('none').textContent = v.txs ? `The latest ${v.history.length} of ${fmt(v.txs)}.` : node.busy ? 'Nothing yet; still checking blocks.' : 'Nothing yet. Send some tBTC5 to the address above.';
-    $('rows').replaceChildren(...v.history.map((h) => {
-      const tr = document.createElement('tr'), cell = (text, cls = '') => { const td = tr.insertCell(); td.textContent = text; td.className = cls; return td; };
-      cell(new Date(h.time * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }));
-      const what = cell(`${h.coinbase ? 'Block reward' : h.delta < 0 ? 'Sent' : 'Received'}, block ${fmt(h.height)}${h.wait ? ` (spendable in ${h.wait} blocks)` : ''}`);
-      const id = document.createElement('div'); id.className = 'id'; id.textContent = h.txid; what.append(id);
-      cell(`${h.delta > 0 ? '+' : ''}${coinsText(h.delta)}`, h.delta > 0 ? 'n in' : 'n');
-      return tr;
-    }));
+    $('detail').textContent = [node.busy ? `So far, up to block ${fmt(chain.height)}` : '', v.value > v.spendable ? `${coinsText(v.value - v.spendable)} in block rewards still waiting` : '',
+      out ? `${coinsText(out)} on its way out` : '', !node.busy && node.assumedTo != null ? `Signatures checked only after block ${fmt(node.assumedTo)}` : ''].filter(Boolean).join(' · ');
+    $('review').disabled = $('all').disabled = node.busy;
+    preview();
+    const next = JSON.stringify([me.address, mine, v.history, v.txs, node.busy]);
+    if (next === listed) return; // or an unfolded row would be rebuilt under the pointer
+    listed = next;
+    $('waiting').replaceChildren(...mine.map(waitingRow));
+    $('rows').replaceChildren(...v.history.map((h) => activity({ id: h.txid, cls: h.delta > 0 ? 'in' : '', what: h.coinbase ? 'Block reward' : h.delta < 0 ? 'Sent' : 'Received', sats: h.delta,
+      when: `${new Date(h.time * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', ...(new Date(h.time * 1000).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })}${h.wait ? ` · spendable in ${h.wait} blocks` : ''}`, more: [el('small', { textContent: `In block ${fmt(h.height)}` })] })));
+    $('none').hidden = v.txs + mine.length > 0 && v.txs <= v.history.length;
+    $('none').textContent = v.txs ? `The latest ${v.history.length} of ${fmt(v.txs)}.` : node.busy ? 'Nothing yet; still checking blocks.' : 'Nothing yet. Your address is under Receive.';
+  }
+
+  function activity({ id, cls, what, when, sats, more = [] }) {
+    const icon = el('span', { className: 'ic' }); icon.innerHTML = `<svg class="i" viewBox="0 0 24 24"><use href="#i-${cls === 'in' ? 'in' : 'out'}"/></svg>`;
+    const row = el('details', { className: `tx ${cls}`, open: open.has(id) },
+      el('summary', {}, icon, el('div', {}, el('b', { textContent: what }), el('small', { textContent: when })), el('strong', { textContent: `${sats > 0 ? '+' : '−'}${coinsText(Math.abs(sats))}` })),
+      el('div', { className: 'more' }, ...more, el('div', { className: 'code', textContent: id })));
+    row.ontoggle = () => { if (row.open) open.add(id); else open.delete(id); };
+    return row;
+  }
+
+  function waitingRow(p) {
+    const row = el('div', { className: 'row' }), button = (text, fn) => row.append(el('button', { className: 'small', textContent: text, onclick: (ev) => fn(ev.target) }));
+    const again = (way) => async (b) => { b.disabled = true; say(await way(p)); b.disabled = false; };
+    button('Send again', again(overNostr));
+    button('Use my own node', again(handOver));
+    button('Copy signed payment', async (b) => { try { await navigator.clipboard.writeText(p.hex); b.textContent = 'Copied'; } catch { row.after(el('div', { className: 'code', textContent: p.hex })); } });
+    button('Forget', () => { keep(waiting().filter((x) => x.txid !== p.txid)); draw(); say('Forgotten here, and its coins can be used again. If it already went out, it can still be mined.'); });
+    return activity({ id: p.txid, cls: 'wait', what: 'Sending', when: 'Waiting to be mined', sats: -(p.amount + p.fee),
+      more: [el('small', { textContent: `${coinsText(p.amount)} to ${p.to}, fee ${coinsText(p.fee)}`, style: 'overflow-wrap:anywhere' }), row] });
   }
 
   // ---- sending ----
-  const waiting = () => { try { const v = JSON.parse(localStorage.getItem(SENT)); return Array.isArray(v) ? v : []; } catch { return []; } };
+  const waiting = () => stored(SENT, Array.isArray, []);
   const keep = (list) => localStorage.setItem(SENT, JSON.stringify(list));
-  const forget = (txid) => { keep(waiting().filter((p) => p.txid !== txid)); drawWaiting(); };
-  function senderr(e) { $('senderr').textContent = e?.message ?? ''; $('senderr').hidden = !e; }
-  function form() { plan = null; $('send').hidden = false; $('confirm').hidden = true; senderr(); }
+  function form() { plan = null; $('pay').hidden = false; $('confirm').hidden = true; problem('senderr'); }
+  function empty() { $('to').value = $('amount').value = ''; $('rate').value = settings().rate; all = false; }
 
-  function drawWaiting() {
-    if (!node.busy) { const all = waiting(), left = stillWaiting(node.chain, all); if (left.length < all.length) keep(left); }
-    const mine = waiting().filter((p) => p.from === me.address);
-    $('waitbox').hidden = !mine.length;
-    $('waiting').replaceChildren(...mine.map((p) => {
-      const div = document.createElement('div'), what = document.createElement('p'), id = document.createElement('div'), row = document.createElement('div');
-      what.className = 'mut'; what.textContent = `${coinsText(p.amount)} to ${p.to}, fee ${coinsText(p.fee)}`; what.style.overflowWrap = 'anywhere';
-      id.className = 'code'; id.textContent = p.txid; row.className = 'row';
-      const button = (text, fn) => { const b = document.createElement('button'); b.textContent = text; b.onclick = () => fn(b); row.append(b); };
-      button('Send again', async () => { $('sendnote').textContent = await overNostr(p); });
-      button('Use my own node', async () => { $('sendnote').textContent = await handOver(p); });
-      button('Copy signed payment', async (b) => { try { await navigator.clipboard.writeText(p.hex); b.textContent = 'Copied'; } catch { id.textContent = p.hex; } });
-      button('Forget', () => { forget(p.txid); $('sendnote').textContent = 'Forgotten here, and its coins can be used again. If it already went out, it can still be mined.'; });
-      div.append(what, id, row); return div;
-    }));
+  function planned() {
+    if (node.busy) throw new Error('please wait until every block is checked');
+    const amount = all ? null : parseCoins($('amount').value);
+    if (amount === null && !all) throw new Error('type an amount like 0.5, with a dot');
+    return planPayment(node.chain, { ...me, to: $('to').value.trim(), amount, rate: Number($('rate').value), locked: new Set(waiting().flatMap((p) => p.inputs)) }, api.addressToScript);
+  }
+
+  // The fee and total while typing. What is wrong with the form is said only when it is asked for.
+  function preview() {
+    let p = null; try { p = planned(); } catch {}
+    if (p && all) $('amount').value = coinsText(p.amount);
+    $('fee').textContent = p ? coinsText(p.fee) : '–'; $('total').textContent = p ? coinsText(p.amount + p.fee) : '–';
+  }
+
+  function review() {
+    problem('senderr'); say('');
+    try {
+      plan = planned();
+      const rows = [['Pay', coinsText(plan.amount)], ['To', fours(plan.to)], ['Fee', coinsText(plan.fee)], ['Leaves your wallet', coinsText(plan.amount + plan.fee)]];
+      if (plan.change) rows.push(['Comes back as change', coinsText(plan.change)]);
+      rows.push(['Coins used', fmt(plan.inputs.length)]);
+      $('sum').replaceChildren(...rows.map((r) => el('tr', {}, ...r.map((x) => el('td', {}, x)))));
+      $('pay').hidden = true; $('confirm').hidden = false; scrollTo(0, 0);
+    } catch (e) { problem('senderr', e); }
+  }
+
+  async function send() {
+    const now = plan, key = me.priv, way = settings().via === 'node' ? handOver : overNostr;
+    $('go').disabled = $('back').disabled = true; problem('senderr'); $('go').textContent = 'Signing and checking…';
+    try {
+      const { txid, hex } = await signPayment(node.chain, now, key, (hash, priv) => schnorr.sign(hash, priv), () => new Promise((r) => setTimeout(r)));
+      const before = waiting(), used = new Set(before.flatMap((p) => p.inputs));
+      if (plan !== now) throw new Error('not sent: the key was changed meanwhile');
+      if (now.inputs.some((i) => used.has(i.key))) throw new Error('another tab just used one of these coins; please start again');
+      const p = { from: now.from.address, txid, hex, to: now.to, amount: now.amount, fee: now.fee, inputs: now.inputs.map((i) => i.key) };
+      keep([...before, p]); // before it goes out, so its coins are never used twice
+      $('go').textContent = 'Sending…';
+      const text = await way(p);
+      form(); empty(); draw(); go('wallet'); say(text);
+    } catch (e) { form(); problem('senderr', e); }
+    $('go').disabled = $('back').disabled = false; $('go').textContent = 'Send now';
   }
 
   // Give a signed payment to the Nostr relays, for a node that listens there. -> what to tell the person.
@@ -218,8 +370,8 @@
   async function overNostr({ hex }) {
     const event = await paymentEvent(node.k.params.magic, hex, schnorr);
     const took = (await Promise.all(NIP333.relays.map((url) => post(url, event)))).filter(Boolean).length;
-    return took ? `Handed to ${took} of ${NIP333.relays.length} Nostr relays, for a testnet5 node to pass on. It shows in the history once it is mined. If that takes more than an hour, send it again.`
-      : 'No Nostr relay said that it took it, so it may not have gone out. It is kept below: send it again, use your own node, or copy it to any testnet5 node.';
+    return took ? `Handed to ${took} of ${NIP333.relays.length} Nostr relays, for a testnet5 node to pass on. If it isn't mined within an hour, open it below and send it again.`
+      : 'No Nostr relay said that it took it, so it may not have gone out. It is kept below: open it to send it again, use your own node, or copy it.';
   }
 
   // Give it to the node on this computer. -> what to tell the person
@@ -227,82 +379,73 @@
     const ask = (path, o) => fetch(NODE + path, { signal: AbortSignal.timeout(60000), ...o });
     let r, said;
     try { r = await ask('/tx', { method: 'POST', body: hex }); said = await r.text(); }
-    catch { return 'No answer from a testnet5 node on this computer.'; }
-    if (r.ok && said === txid) return 'Your node has it. It shows in the history once it is mined.';
+    catch { return 'No answer from a testnet5 node on this computer. The payment is kept below: open it to send it another way.'; }
+    if (r.ok && said === txid) return 'Your node has it. It is done once it is mined.';
     if (await ask(`/tx/${txid}`).then((x) => x.ok, () => false)) return 'Your node already has it.';
     return `Your node refused it: ${said.slice(0, 300)}`;
   }
 
-  function review(amount) {
-    senderr(); $('sendnote').textContent = '';
-    try {
-      if (node.busy) throw new Error('please wait until every block is checked');
-      const locked = new Set(waiting().flatMap((p) => p.inputs));
-      plan = planPayment(node.chain, { ...me, to: $('to').value.trim(), amount, rate: Number($('rate').value), locked }, api.addressToScript);
-      const rows = [['Pay', coinsText(plan.amount)], ['To', plan.to], ['Fee', coinsText(plan.fee)], ['Leaves your wallet', coinsText(plan.amount + plan.fee)]];
-      if (plan.change) rows.push(['Comes back as change', coinsText(plan.change)]);
-      rows.push(['Coins used', fmt(plan.inputs.length)]);
-      $('sum').replaceChildren(...rows.map(([a, b]) => { const tr = document.createElement('tr'); tr.insertCell().textContent = a; const td = tr.insertCell(); td.textContent = b; td.style.overflowWrap = 'anywhere'; return tr; }));
-      $('send').hidden = true; $('confirm').hidden = false;
-    } catch (e) { senderr(e); }
+  // ---- settings ----
+  function drawSettings() {
+    const s = settings(), own = s.via === 'node';
+    $('fast').checked = s.fast; $('via').value = s.via; $('usual').value = s.rate;
+    $('viahelp').textContent = own ? 'The one on this computer. The browser may ask to allow that' : 'No node of your own needed. Relays see the payment and your internet address';
+    $('route').textContent = `Signed and checked in this tab, then ${own ? 'handed to the node on this computer' : 'passed on through Nostr relays'}.`;
   }
+  $('fast').onchange = () => set({ fast: $('fast').checked });
+  $('via').onchange = () => { set({ via: $('via').value }); drawSettings(); };
+  $('usual').onchange = () => {
+    const rate = Number($('usual').value), ok = rate >= 1 && rate <= MAX_RATE;
+    problem('seterr', ok ? null : new Error(`the fee rate must be from 1 to ${MAX_RATE} sat/vB`));
+    if (ok) { set({ rate }); $('rate').value = rate; preview(); }
+  };
 
-  async function send() {
-    const now = plan, key = me.priv;
-    $('go').disabled = $('back').disabled = true; senderr(); $('sendnote').textContent = 'Signing and checking…';
-    try {
-      const { txid, hex } = await signPayment(node.chain, now, key, (hash, priv) => schnorr.sign(hash, priv), () => new Promise((r) => setTimeout(r)));
-      const all = waiting(), used = new Set(all.flatMap((p) => p.inputs));
-      if (plan !== now) throw new Error('not sent: the key was changed meanwhile');
-      if (now.inputs.some((i) => used.has(i.key))) throw new Error('another tab just used one of these coins; please start again');
-      const p = { from: now.from.address, txid, hex, to: now.to, amount: now.amount, fee: now.fee, inputs: now.inputs.map((i) => i.key) };
-      keep([...all, p]); // before it goes out, so its coins are never used twice
-      const text = await overNostr(p);
-      form(); $('to').value = $('amount').value = ''; $('sendnote').textContent = text; drawWaiting();
-    } catch (e) { $('sendnote').textContent = ''; form(); senderr(e); }
-    $('go').disabled = $('back').disabled = false;
-  }
-
-  $('send').onsubmit = (ev) => { ev.preventDefault(); const sats = parseCoins($('amount').value); if (sats === null) senderr(new Error('type an amount like 0.5, with a dot')); else review(sats); };
-  $('all').onclick = () => review(null);
+  const copied = (id, text) => async () => {
+    const was = $(id).textContent;
+    try { await navigator.clipboard.writeText(text()); $(id).textContent = 'Copied'; } catch { $(id).textContent = 'Select it and copy'; }
+    setTimeout(() => { $(id).textContent = was; }, 1500);
+  };
+  $('pay').onsubmit = (ev) => { ev.preventDefault(); review(); };
+  $('pay').oninput = (ev) => { if (ev.target === $('amount')) all = false; problem('senderr'); preview(); };
+  $('all').onclick = () => { all = true; problem('senderr'); try { planned(); } catch (e) { all = false; problem('senderr', e); } preview(); };
   $('back').onclick = form;
   $('go').onclick = send;
+  $('make').onclick = () => { try { addKey(ring.bytesToHex(crypto.getRandomValues(new Uint8Array(32)))); } catch (e) { problem('err', e); } };
+  $('bring').onclick = () => { $('import').hidden = false; $('key').focus(); };
+  $('import').onsubmit = (ev) => { ev.preventDefault(); try { addKey($('key').value); $('key').value = ''; $('import').hidden = true; } catch (e) { problem('err', e); } };
+  $('another').onclick = () => go('add');
+  $('keys').onchange = () => choose($('keys').value);
+  $('copy').onclick = copied('copy', () => me.address);
+  $('copykey').onclick = copied('copykey', () => me.priv);
+  $('show').onclick = () => { if ($('backup').hidden) askKey(); else hideKey(); };
+  $('backnow').onclick = () => { go('settings'); askKey(); };
+  $('reveal').onclick = () => { $('sure').hidden = true; $('secret').textContent = me.priv; $('shown').hidden = false; };
+  $('saved').onclick = () => { set({ saved: [...new Set([...settings().saved, me.address])] }); hideKey(); remind(); };
 
+  function status(short, text, cls = '') { $('short').textContent = short; $('state').textContent = text; $('dot').className = `dot ${cls}`; }
   function onUpdate(n) {
     const height = n.chain?.height ?? -1, top = n.target;
     if (height < 0) return;
     if (top) $('bar').style.width = `${Math.min(100, (height / top) * 100)}%`;
+    $('track').style.visibility = n.busy ? '' : 'hidden';
     const assumed = n.busy || n.assumedTo == null ? '' : `, signatures only after ${fmt(n.assumedTo)}`;
-    status(n.busy ? `checking blocks${n.skipping ? ' without signatures' : ''}: ${fmt(height)}${top ? ` of ${fmt(top)}` : ''}` : `every block checked, up to ${fmt(height)}${assumed}`, n.busy ? '' : 'ok');
+    if (n.busy) status(top ? `Checking ${Math.floor(Math.min(1, height / top) * 100)}%` : 'Checking…', `Checking blocks${n.skipping ? ' without signatures' : ''}: ${fmt(height)}${top ? ` of ${fmt(top)}` : ''}.`);
+    else status(`Block ${fmt(height)}`, `Every block checked, up to ${fmt(height)}${assumed}.`, 'ok');
     if (!n.busy || Date.now() - drawn > 2000) draw();
   }
 
-  $('make').onclick = () => { try { addKey(ring.bytesToHex(crypto.getRandomValues(new Uint8Array(32)))); } catch (e) { fail(e); } };
-  $('bring').onclick = () => { $('import').hidden = false; $('key').focus(); };
-  $('import').onsubmit = (ev) => { ev.preventDefault(); try { addKey($('key').value); $('key').value = ''; $('import').hidden = true; } catch (e) { fail(e); } };
-  $('another').onclick = () => { $('setup').hidden = !$('setup').hidden; };
-  $('keys').onchange = () => choose($('keys').value);
-  $('copy').onclick = async () => {
-    try { await navigator.clipboard.writeText(me.address); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Select it and copy'; }
-    setTimeout(() => { $('copy').textContent = 'Copy address'; }, 1500);
-  };
-  $('show').onclick = () => {
-    const hide = !$('backup').hidden;
-    $('backup').hidden = hide; $('secret').textContent = hide ? '' : me.priv;
-    $('show').textContent = hide ? 'Show backup key' : 'Hide backup key';
-  };
-
+  drawSettings(); empty();
   try {
     // this code handles the key: pinned to a commit (it loads the noble library from esm.sh by version)
     ring = await import('https://cdn.jsdelivr.net/gh/melvincarvalho/keyring@4723d2a001d9fe3328995b75514aed3e8752cd3f/keyring.js');
     choose(localStorage.getItem(CHOSEN));
     ({ schnorr } = await import('https://esm.sh/@noble/curves@1.4.0/secp256k1')); // the one the keyring uses
     api = await import('./src/browser.js');
-    // an experiment: wallet.html?assumevalid=<block hash> (see BrowserNode); the status line says so when it is used
-    const assumeValid = new URLSearchParams(location.search).get('assumevalid')?.toLowerCase();
+    // fast loading: wallet.html?assumevalid=<block hash>, or the setting (see BrowserNode); the page says so when it is used
+    const assumeValid = new URLSearchParams(location.search).get('assumevalid')?.toLowerCase() ?? (settings().fast ? BLOCK_10000 : null);
     node = new api.BrowserNode({ onUpdate, assumeValid, log: (s) => console.log(s) });
     await node.start();
-  } catch (e) { status(`stopped: ${e.message}`, 'bad'); }
+  } catch (e) { status('Stopped', `Stopped: ${e.message}`, 'bad'); say(`Stopped: ${e.message}`); }
 </script>
 </body>
 </html>
