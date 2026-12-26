@@ -62,7 +62,7 @@ export class BrowserNode {
   // block, everything is checked again from the start, signatures too.
   constructor({ onUpdate = () => {}, log = () => {}, assumeValid = null } = {}) {
     Object.assign(this, { onUpdate, log, assumeValid: /^[0-9a-f]{64}$/.test(assumeValid ?? '') ? assumeValid : null });
-    this.stats = { cached: 0, fromEpochs: 0, epochBytes: 0, validateMs: 0 };
+    this.stats = { cached: 0, fromEpochs: 0, epochBytes: 0, bytes: 0, validateMs: 0 };
     this.networkTip = null;
   }
 
@@ -73,7 +73,12 @@ export class BrowserNode {
     this.busy = true;
     // the network's tip, from the NIP-333 headers event on Nostr relays
     this.checkTip();
-    json(new URL('current.json', CURRENT)).then((m) => { this.currentTo ??= m.to; }, () => {}); // how far the files go
+    const sealed = json(new URL('index.json', EPOCHS));
+    // how far the files go, and how big they are
+    Promise.all([sealed, json(new URL('current.json', CURRENT))]).then(([{ epochs }, m]) => {
+      this.currentTo ??= m.to;
+      this.toCheck = epochs.reduce((sum, e) => sum + (e.to < m.from ? e.bytes : 0), m.bytes);
+    }).catch(() => {});
     // 1. the local copy, each block validated again
     const cached = this.db ? await allCached(this.db) : [];
     let h = 0;
@@ -84,7 +89,7 @@ export class BrowserNode {
     }
     if (this.db && h < cached.length) await store(this.db, 'readwrite', (s) => s.delete(IDBKeyRange.lowerBound(h)));
     // 2. the sealed epochs we do not have yet, one file each
-    const index = await json(new URL('index.json', EPOCHS));
+    const index = await sealed;
     for (const e of index.epochs) {
       if (this.chain.height >= e.to) continue;
       this.log(`epoch ${e.epoch}: blocks ${e.from}..${e.to}, ${(e.bytes / 1e6).toFixed(2)} MB`);
@@ -122,7 +127,7 @@ export class BrowserNode {
   #startAgain() {
     this.log('the assumed block is not in this chain: checking everything');
     clearInterval(this.timer);
-    Object.assign(this, { assumeValid: null, stats: { cached: 0, fromEpochs: 0, epochBytes: 0, validateMs: 0 } });
+    Object.assign(this, { assumeValid: null, stats: { cached: 0, fromEpochs: 0, epochBytes: 0, bytes: 0, validateMs: 0 } });
     return this.start();
   }
 
@@ -133,6 +138,9 @@ export class BrowserNode {
 
   // The height being worked towards: the furthest one the files or Nostr tell of.
   get target() { return Math.max(this.networkTip ?? 0, this.currentTo ?? 0); }
+
+  // How much of the first load is done, 0 to 1: by bytes, since a few blocks hold most of the work. null: not known yet.
+  get progress() { return this.toCheck ? Math.min(1, this.stats.bytes / this.toCheck) : null; }
 
   // Ask the relays for the signed tbtc5 headers event; it counts only once checked (signature, author, PoW, links).
   async checkTip() {
@@ -195,6 +203,7 @@ export class BrowserNode {
     const t0 = performance.now();
     const block = this.k.codec.decode('Block', blockHex);
     if (height === 0) this.chain.setGenesis(block); else this.chain.connect(block, { scripts: !this.skipping });
+    this.stats.bytes += blockHex.length / 2;
     this.stats.validateMs += performance.now() - t0;
   }
 
