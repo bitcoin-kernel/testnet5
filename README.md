@@ -63,6 +63,7 @@ A first visit to the node page downloads about 47 MB and takes about 2.5 minutes
 | | |
 |---|---|
 | `src/` | the chain, P2P, API and wallet code; `src/browser.js` is the node in a tab |
+| `src/wallet-page.js` | the only wallet code that touches the page; `wallet.js`, `send.js`, `payments.js` and `wallet-store.js` don't |
 | `src/bip54.js`, `src/bip54.jsonld` | testnet5's parameters and the BIP54 rules, as an overlay on the engine |
 | `tools/` | publishing: sealed files, `current.bin`, the tip on Nostr, payments from Nostr |
 | `epochs/` | the list of sealed files, and the first three |
