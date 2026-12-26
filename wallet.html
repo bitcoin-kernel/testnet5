@@ -224,7 +224,7 @@
   "./src/epoch-file.js": "./src/epoch-file.js?v=ec08250509",
   "./src/nip333.js": "./src/nip333.js?v=1613711ba3",
   "./src/nostr-name.js": "./src/nostr-name.js?v=2c41853760",
-  "./src/nostr-tx.js": "./src/nostr-tx.js?v=1079c0a13c",
+  "./src/nostr-tx.js": "./src/nostr-tx.js?v=0f81cd2055",
   "./src/people.js": "./src/people.js?v=e3f2929134",
   "./src/send.js": "./src/send.js?v=c2d3daf1f4",
   "./src/wallet.js": "./src/wallet.js?v=6d37ccb0bc"
@@ -507,23 +507,27 @@
   // Give a signed payment to the Nostr relays, for a node that listens there. -> what to tell the person.
   // A relay's yes doesn't say that a node has it: only a block does.
   let noted = {}; // the payment that the note on the page is about: { txid, text }
-  const replied = ({ ok, why }) => ok ? 'A testnet5 node has it. It is done once it is mined.' : `A testnet5 node refused it: ${why}. It is kept below: open it to send it again, or to forget it.`;
+  const replied = ({ ok, why }) => ok ? 'A testnet5 node has it. It is done once it is mined.' : `A testnet5 node refused it: ${why}. To try again, open it below and press Send again: making a new payment could pay twice.`;
   async function answered(event) {
-    const r = replyIn(node.k.params.magic, event), hashes = r ? await Promise.all(waiting().map((p) => hashOf(p.hex))) : [], i = hashes.indexOf(r?.hash);
-    if (i < 0 || !api.verifyNostrEvent(event)) return;
-    const p = waiting().find((x, n) => n === i && !(x.reply?.at >= r.at)); // every relay sends its own copy
-    if (!p) return;
-    keep(waiting().map((x) => x.txid === p.txid ? { ...x, reply: { ok: r.ok, why: r.why, at: r.at } } : x)); draw();
-    if (noted.txid === p.txid && $('sendnote').textContent === noted.text) say(noted.text = replied(r));
+    const r = replyIn(node.k.params.magic, event), sent = r ? waiting().filter((p) => typeof p?.hex === 'string') : [];
+    const txid = sent[(await Promise.all(sent.map((p) => hashOf(p.hex)))).indexOf(r?.hash)]?.txid;
+    if (txid && api.verifyNostrEvent(event)) hearReply(txid, { ok: r.ok, why: r.why, at: r.at });
+  }
+  function hearReply(txid, reply) {
+    const old = waiting().find((p) => p.txid === txid)?.reply;
+    if (!(old?.at >= reply.at) && !(old?.ok && !reply.ok)) keep(waiting().map((p) => p.txid === txid ? { ...p, reply } : p)); // every relay sends a copy, and a yes stays
+    draw();
+    const now = waiting().find((p) => p.txid === txid)?.reply;
+    if (now && now.at !== noted.before && noted.txid === txid && $('sendnote').textContent === noted.text) say(noted.text = replied(now));
   }
   async function overNostr({ txid, hex }) {
-    const began = Math.floor(Date.now() / 1000);
+    const last = () => waiting().find((p) => p.txid === txid)?.reply, before = last()?.at;
     const event = await paymentEvent(node.k.params.magic, hex, schnorr);
     const took = (await Promise.all(NIP333.relays.map((url) => post(url, event)))).filter(Boolean).length;
-    const reply = waiting().find((p) => p.txid === txid)?.reply; // it can be here before the slowest relay
-    const text = reply?.at >= began - 5 ? replied(reply) : took ? `Handed to ${took} of ${NIP333.relays.length} Nostr relays, for a testnet5 node to pass on. If it isn't mined within an hour, open it below and send it again.`
+    const reply = last(); // it can be here before the slowest relay
+    const text = reply && reply.at !== before ? replied(reply) : took ? `Handed to ${took} of ${NIP333.relays.length} Nostr relays, for a testnet5 node to pass on. If it isn't mined within an hour, open it below and send it again.`
       : 'No Nostr relay said that it took it, so it may not have gone out. It is kept below: open it to send it again, use your own node, or copy it.';
-    noted = { txid, text };
+    noted = { txid, text, before };
     return text;
   }
 
@@ -533,8 +537,9 @@
     let r, said;
     try { r = await ask('/tx', { method: 'POST', body: hex }); said = await r.text(); }
     catch { return 'No answer from a testnet5 node on this computer. The payment is kept below: open it to send it another way.'; }
-    if (r.ok && said === txid) return 'Your node has it. It is done once it is mined.';
-    if (await ask(`/tx/${txid}`).then((x) => x.ok, () => false)) return 'Your node already has it.';
+    const yes = (text) => { hearReply(txid, { ok: true, why: '', at: Math.floor(Date.now() / 1000) }); return text; };
+    if (r.ok && said === txid) return yes('Your node has it. It is done once it is mined.');
+    if (await ask(`/tx/${txid}`).then((x) => x.ok, () => false)) return yes('Your node already has it.');
     return `Your node refused it: ${said.slice(0, 300)}`;
   }
 
@@ -585,7 +590,7 @@
   function onUpdate(n) {
     const height = n.chain?.height ?? -1, top = n.target;
     if (height < 0) return;
-    listening ??= NIP333.relays.map((url) => listen(url, heard, { also: [...(NIP333.filter ? [NIP333.filter] : []), ...(REPLY.pubkey ? [{ kinds: [REPLY.kind], authors: [REPLY.pubkey], since: Math.floor(Date.now() / 1000) }] : [])] }));
+    listening ??= NIP333.relays.map((url) => listen(url, heard, { also: [...(NIP333.filter ? [NIP333.filter] : []), ...(REPLY.pubkey ? [{ kinds: [REPLY.kind], authors: [REPLY.pubkey], since: Math.floor(Date.now() / 1000) - 300 }] : [])] }));
     if (!n.busy) { const list = early; early = []; list.forEach(judge); noticeMined(n.chain); }
     if (n.progress != null) $('bar').style.width = `${n.progress * 100}%`;
     $('track').style.visibility = n.busy ? '' : 'hidden';

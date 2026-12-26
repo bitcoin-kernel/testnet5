@@ -79,6 +79,7 @@ export function listen(url, onEvent, { log = () => {}, again = 300000, first = 5
       let a; try { a = JSON.parse(m.data); } catch { return; }
       if (a?.[0] === 'EVENT') onEvent(a[2]);
       if (a?.[0] === 'EOSE') clearTimeout(quiet);
+      if (a?.[0] === 'OK' && a[2] === false) log(`${url}: did not take our event: ${String(a[3]).slice(0, 100)}`);
       if (a?.[0] === 'CLOSED') end(`turned away: ${typeof a[2] === 'string' ? a[2].slice(0, 100) : ''}`);
     };
     ws.onerror = ws.onclose = () => end('closed');

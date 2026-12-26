@@ -20,20 +20,24 @@ const log = (m) => console.log(`[${new Date().toISOString()}] ${m}`);
 const { magic } = JSON.parse(await readFile(new URL('../src/bip54.jsonld', import.meta.url), 'utf8'))['@graph'].find((n) => n['@id'] === 'btc:testnet5');
 
 const KEY = opt('key'), HEADERS_REPO = process.env.HEADERS_REPO ?? `${process.env.HOME}/remote/github.com/bitcoin-desktop/headers`;
-let sign = null, answers = []; // when the last answers went out
+// Only these are final. After the others (no peers, a coin it doesn't know yet, a full mempool) the payment may still go
+// through, and someone told "refused" could pay twice: then we say nothing.
+const FINAL = /malformed|decode failed|too large|outputs exceed inputs|fee is below|signature is not valid/;
+let sign = null, answers = []; // the last minute's: { at, ok }
 if (KEY) {
   const { parsePrivateKey, publicKey, finalizeEvent } = await import(`${HEADERS_REPO}/publisher/nostr.js`), priv = parsePrivateKey((await readFile(KEY, 'utf8')).trim());
   sign = (hash, ok, why) => finalizeEvent(replyEvent(magic, hash, ok, why, publicKey(priv)), priv);
   log(`answering as ${publicKey(priv)}`);
 }
 async function answer(hex, ok, said) {
-  answers = answers.filter((t) => Date.now() - t < 60000);
-  if (!sign || answers.length >= 10) return;
-  answers.push(Date.now());
+  answers = answers.filter((a) => Date.now() - a.at < 60000);
+  if (!sign || (!ok && !FINAL.test(said)) || answers.length >= 10 || (!ok && answers.filter((a) => !a.ok).length >= 5)) return; // junk leaves room for a yes
+  answers.push({ at: Date.now(), ok });
   const event = sign(await hashOf(hex), ok, said.match(/"message":"([^"]*)/)?.[1] ?? said);
   for (const l of listeners) l.send(event);
 }
 
+const handled = new Map(); // event id + payment -> when: relays give the last minutes' events again each time we ask
 const recent = new Map(); // payment -> when it came: every relay sends its own copy
 let queue = Promise.resolve(), waiting = 0, told = 0;
 
@@ -50,13 +54,14 @@ async function pass(hex) {
 function onEvent(e) {
   const now = Date.now();
   for (const [h, t] of recent) if (now - t > 60000) recent.delete(h);
+  for (const [h, t] of handled) if (now - t > 900000) handled.delete(h);
   for (const hex of paymentsIn(magic, e)) {
-    if (recent.has(hex)) continue;
+    if (recent.has(hex) || handled.has(`${e.id} ${hex}`)) continue;
     if (recent.size >= MAX || waiting >= MAX) {
       if (now - told > 60000) { told = now; log('too many payments: dropping some'); }
       continue;
     }
-    recent.set(hex, now); waiting++;
+    recent.set(hex, now); handled.set(`${e.id} ${hex}`, now); waiting++;
     queue = queue.then(() => pass(hex));
   }
 }
