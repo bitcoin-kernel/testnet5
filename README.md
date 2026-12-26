@@ -18,6 +18,8 @@ node src/node.js --api 3497   # sync, follow the tip, serve http://127.0.0.1:349
 npm test
 ```
 
+The first sync checks the whole chain, which takes about 6.5 minutes at block 10,000. The API answers when it is done.
+
 Then open `dashboard.html` in a browser on the same machine: a read-only view of the node (`?api=` for another address), or run `node src/status.js` for a few lines in the terminal.
 
 Tools can use the API in place of a public explorer: `GITMARK_EXPLORER=http://127.0.0.1:3497` for [gitmark](https://git-mark.com/), `FUND_AGENT_TBTC5_API=http://127.0.0.1:3497` for [fund-agent](https://github.com/blocktrails/fund-agent). `src/api.js` lists its calls.
