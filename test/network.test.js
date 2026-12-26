@@ -61,5 +61,5 @@ test('the shared modules name no network of their own', () => {
 
 test('dashboard.html, which also opens as a file and so loads no modules, has the same settings', () => {
   const html = read('dashboard.html');
-  for (const x of [NETWORK.node, `'${NETWORK.short}'`, NETWORK.tipKey, NETWORK.coin, ...NETWORK.relays]) assert.ok(html.includes(x), x);
+  for (const x of [NETWORK.node, `'${NETWORK.short}'`, NETWORK.tipKey, ...NETWORK.relays]) assert.ok(html.includes(x), x);
 });

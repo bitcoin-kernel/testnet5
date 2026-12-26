@@ -20,7 +20,7 @@
 <meta property="og:image" content="https://bitcoin-kernel.com/testnet5/og-wallet.png?v=2">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="A wallet that checks every block: a wallet card with a balance of 1.5 tBTC5, one payment received and one sent. Test coins only.">
+<meta property="og:image:alt" content="A wallet that checks every block: a wallet card with a balance of 1.5 tbtc5, one payment received and one sent. Test coins only.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="A testnet5 wallet that checks every block">
 <meta name="twitter:description" content="Receive and send testnet5 coins from your browser tab. It checks the whole chain itself, and no server is asked about your address. Test coins only.">
@@ -131,7 +131,7 @@
   <section data-tab="wallet" hidden>
     <div class="bal">
       <div class="mut">Balance</div>
-      <div class="big"><span id="value">–</span> <span>tBTC5</span></div>
+      <div class="big"><span id="value">–</span> <span>tbtc5</span></div>
       <p class="mut" id="detail"></p>
       <div class="two"><a class="btn main" href="#send"><svg class="i" viewBox="0 0 24 24"><use href="#i-out"/></svg>Send</a><a class="btn" href="#receive"><svg class="i" viewBox="0 0 24 24"><use href="#i-in"/></svg>Receive</a></div>
       <p id="needcoins" style="margin-top:16px" hidden><a class="faucets" target="_blank" rel="noopener noreferrer">Get test coins from a faucet</a></p>
@@ -143,11 +143,11 @@
   <section data-tab="send" hidden>
     <div class="card">
       <form id="pay">
-        <h2>Send tBTC5</h2>
+        <h2>Send tbtc5</h2>
         <label class="f" for="to">To</label><input id="to" list="people" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="tb1…, npub1… or did:nostr:…">
         <datalist id="people"></datalist>
         <label class="f" for="amount">Amount</label>
-        <div class="amt"><input id="amount" inputmode="decimal" autocomplete="off" placeholder="0"><span>tBTC5</span><button type="button" class="link" id="all" disabled>Send all</button></div>
+        <div class="amt"><input id="amount" inputmode="decimal" autocomplete="off" placeholder="0"><span>tbtc5</span><button type="button" class="link" id="all" disabled>Send all</button></div>
         <table class="sum"><tbody>
           <tr><td><label>Fee, at <input class="rate" id="rate" inputmode="decimal"> sat/vB</label></td><td id="fee">–</td></tr>
           <tr><td>Leaves your wallet</td><td id="total">–</td></tr>
@@ -169,13 +169,13 @@
 
   <section data-tab="receive" hidden>
     <div class="card" style="text-align:center">
-      <h2>Receive tBTC5</h2>
+      <h2>Receive tbtc5</h2>
       <div class="qr" id="qr" role="img" aria-label="Your address as a QR code" hidden></div>
       <div class="code" id="address"></div>
       <button class="main wide" id="copy">Copy address</button>
       <p class="mut" style="margin-top:12px">Need test coins? Give this address to <a class="faucets" target="_blank" rel="noopener noreferrer">a faucet</a>.</p>
       <label class="f" for="want" style="text-align:left">Ask for an amount, if you like</label>
-      <div class="amt"><input id="want" inputmode="decimal" autocomplete="off" placeholder="0"><span>tBTC5</span></div>
+      <div class="amt"><input id="want" inputmode="decimal" autocomplete="off" placeholder="0"><span>tbtc5</span></div>
       <button class="wide" id="copylink" style="margin-top:10px">Copy payment link</button>
       <p class="mut" id="wantnote" style="margin-top:10px"></p>
       <div class="set" style="text-align:left"><div><b>Nostr name</b><small id="npub"></small></div><button class="small" id="copynpub">Copy npub</button><button class="small" id="copydid">Copy DID</button></div>
@@ -225,7 +225,7 @@
   "./src/browser.js": "./src/browser.js?v=7dc46e8bf0",
   "./src/chain.js": "./src/chain.js?v=8ed061eccd",
   "./src/epoch-file.js": "./src/epoch-file.js?v=aa52d9737d",
-  "./src/network.js": "./src/network.js?v=c95f28d045",
+  "./src/network.js": "./src/network.js?v=5d719d0c9f",
   "./src/nip333.js": "./src/nip333.js?v=0419a84c4b",
   "./src/nostr-name.js": "./src/nostr-name.js?v=2c41853760",
   "./src/nostr-tx.js": "./src/nostr-tx.js?v=f7584bde79",

@@ -141,7 +141,7 @@ function renderStatus(s) {
     stat('tip', s.tip.height.toLocaleString(), `${short(s.tip.hash)} · block ${ago(s.tip.ageSeconds)} old`),
     stat('peers', String(s.peers.length), s.peers.map((p) => `${p.host.split('.')[0]} ${p.userAgent ?? ''}`).join(' · ') || 'none'),
     stat('mempool', `${s.mempool.txs} tx`, s.sync.syncing ? 'syncing now' : `last sync ${s.sync.lastAt ? ago((Date.now() - Date.parse(s.sync.lastAt)) / 1000) + ' ago' : 'not yet'}`),
-    stat('utxo set', `${s.utxo.coins.toLocaleString()} coins`, `${s.utxo.amount.toLocaleString()} tBTC5 · hash_serialized_3 ${s.utxo.hashSerialized3}`),
+    stat('utxo set', `${s.utxo.coins.toLocaleString()} coins`, `${s.utxo.amount.toLocaleString()} tbtc5 · hash_serialized_3 ${s.utxo.hashSerialized3}`),
     // epochs are numbered from 0 (Core's retarget periods): epoch n is blocks [2016n, 2016n+2015], so n+1 are sealed when n is the last
     stat('epochs', l ? `${l.epoch + 1} sealed` : 'none sealed', `${l ? `epochs 0–${l.epoch} · last ${l.from}–${l.to} · ` : ''}epoch ${(e.nextPeriodEnd + 1) / INTERVAL - 1} ends at ${e.nextPeriodEnd}, ${e.blocksToGo} to go`),
     stat('node', s.implementation, `up ${ago(s.uptimeSeconds)}${s.store ? ` · ${s.store.blocks.toLocaleString()} blocks · ${(s.store.bytes / 1e6).toFixed(2)} MB` : ''}`),
@@ -195,7 +195,7 @@ async function show(kind, id) {
           el('div', {}, el('h4', {}, `outputs (${t.vout.length})`), ...t.vout.map((o, n) => el('p', {}, `${n} · `, addr(o), ` · ${btc(o.value)}`, outs[n]?.spent ? el('span', { class: 'muted' }, ' · spent in ', link('tx', outs[n].txid, short(outs[n].txid))) : el('span', { class: 'muted' }, ' · unspent'))))));
     } else if (kind === 'address') {
       const a = await get(`/address/${id}`), u = await get(`/address/${id}/utxo`), c = a.chain_stats, m = a.mempool_stats;
-      d.replaceChildren(el('div', { class: 'head' }, 'address'), kv([['address', a.address], ['balance', `${btc(c.funded_txo_sum - c.spent_txo_sum)} tBTC5 confirmed${m.tx_count ? `, ${btc(m.funded_txo_sum - m.spent_txo_sum)} in mempool` : ''}`], ['transactions', String(c.tx_count + m.tx_count)], ['unspent outputs', String(u.length)]]),
+      d.replaceChildren(el('div', { class: 'head' }, 'address'), kv([['address', a.address], ['balance', `${btc(c.funded_txo_sum - c.spent_txo_sum)} tbtc5 confirmed${m.tx_count ? `, ${btc(m.funded_txo_sum - m.spent_txo_sum)} in mempool` : ''}`], ['transactions', String(c.tx_count + m.tx_count)], ['unspent outputs', String(u.length)]]),
         el('div', { class: 'kv' }, ...u.slice(0, 200).flatMap((x) => [el('span', {}, btc(x.value)), el('span', {}, link('tx', x.txid, short(x.txid)), `:${x.vout}`, x.status.confirmed ? '' : ' (mempool)')])));
     }
   } catch (e) { d.replaceChildren(el('div', { class: 'err' }, `${kind} ${id}: ${e.message}`)); }

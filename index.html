@@ -78,7 +78,7 @@
     <div class="stats">
       <div class="stat"><div class="l">Height</div><div class="v" id="height">–</div></div>
       <div class="stat"><div class="l">Unspent coins</div><div class="v" id="coins">–</div></div>
-      <div class="stat"><div class="l">tBTC5 in coins</div><div class="v" id="total">–</div></div>
+      <div class="stat"><div class="l"><span style="text-transform:none">tbtc5</span> in coins</div><div class="v" id="total">–</div></div>
       <div class="stat"><div class="l">Validation, this visit</div><div class="v" id="time">–</div></div>
       <div class="stat"><div class="l">Blocks from cache / files</div><div class="v" id="from">–</div></div>
       <div class="stat"><div class="l">Tip</div><div class="v m" id="tip">–</div></div>
@@ -106,7 +106,7 @@
   "./src/browser.js": "./src/browser.js?v=7dc46e8bf0",
   "./src/chain.js": "./src/chain.js?v=8ed061eccd",
   "./src/epoch-file.js": "./src/epoch-file.js?v=aa52d9737d",
-  "./src/network.js": "./src/network.js?v=c95f28d045",
+  "./src/network.js": "./src/network.js?v=5d719d0c9f",
   "./src/nip333.js": "./src/nip333.js?v=0419a84c4b",
   "./src/nostr-tx.js": "./src/nostr-tx.js?v=f7584bde79"
  }
@@ -154,7 +154,7 @@
     const a = $('addr').value.trim();
     if (!node?.chain || !a) return;
     const b = node.balance(a);
-    $('result').innerHTML = b.txs ? `<b>${fmt(b.value / 1e8)} tBTC5</b> in ${fmt(b.coins)} coins (${fmt(b.mature / 1e8)} spendable now), ${fmt(b.txs)} transactions` : 'nothing for that address on testnet5';
+    $('result').innerHTML = b.txs ? `<b>${fmt(b.value / 1e8)} tbtc5</b> in ${fmt(b.coins)} coins (${fmt(b.mature / 1e8)} spendable now), ${fmt(b.txs)} transactions` : 'nothing for that address on testnet5';
   });
 </script>
 </body>
