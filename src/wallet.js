@@ -27,7 +27,8 @@ export function walletView(chain, address, scriptPubKey, { limit = 50 } = {}) {
       const from = chain.tx(prevout.txid).tx.outputs[prevout.vout];
       if (from.scriptPubKey === scriptPubKey) delta -= from.value;
     }
-    return { txid, height, time: chain.headers[height].time, coinbase, delta, wait: coinbase ? Math.max(0, MATURITY - (chain.height - height)) : 0 };
+    const to = delta < 0 ? tx.outputs.filter((o) => o.scriptPubKey !== scriptPubKey).map((o) => chain.addressOf(o.scriptPubKey)).filter(Boolean) : []; // who was paid
+    return { txid, height, time: chain.headers[height].time, coinbase, delta, to, wait: coinbase ? Math.max(0, MATURITY - (chain.height - height)) : 0 };
   });
   return { value: sum(coins), spendable: sum(coins.filter((c) => c.spendable)), coins: coins.length, txs: ids.length, history };
 }
