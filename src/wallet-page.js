@@ -132,11 +132,16 @@ function draw() {
   $('waiting').replaceChildren(...mine.map(waitingRow), ...due.map((p) => activity({ id: p.txid, cls: 'wait', what: knownAs('On its way in', 'from', p.from, known), when: 'Not in a block yet', sats: p.amount,
     more: [el('small', { textContent: 'Seen on Nostr, and its signatures are valid. The sender can still replace it until it is in a block.' })] })));
   $('rows').replaceChildren(...v.history.map((h) => activity({ id: h.txid, cls: h.delta > 0 ? 'in' : '', what: h.coinbase ? 'Block reward' : h.delta < 0 ? knownAs('Sent', 'to', h.others, known) : knownAs('Received', 'from', h.others, known), sats: h.delta,
-    when: `${new Date(h.time * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', ...(new Date(h.time * 1000).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })}${h.wait ? ` · spendable in ${h.wait} blocks` : ''}`, more: [el('small', { textContent: `In block ${fmt(h.height)}` })] })));
+    when: `${new Date(h.time * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', ...(new Date(h.time * 1000).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })}${h.wait ? ` · spendable in ${h.wait} blocks` : ''}`, more: [el('small', { textContent: `In block ${fmt(h.height)}` }), lookUp(h.txid)] })));
   $('none').hidden = v.txs + mine.length + due.length > 0 && v.txs <= v.history.length;
   $('none').textContent = v.txs ? `The latest ${v.history.length} of ${fmt(v.txs)}.` : node.busy ? 'Nothing yet; still checking blocks.' : 'Nothing yet. Your address is under Receive.';
+  if (!v.txs && !node.busy) $('none').append(' ', outside(NETWORK.faucets, 'Get test coins'));
   drawPace();
 }
+
+// Links to other sites: they open apart from the wallet, and aren't told where the visitor comes from
+const outside = (href, text) => el('a', { href, target: '_blank', rel: 'noopener noreferrer', textContent: text });
+const lookUp = (txid) => el('small', {}, outside(NETWORK.explorer + txid, `See it on ${new URL(NETWORK.explorer).host}`), '. That site then knows that you looked.');
 
 function activity({ id, cls, what, when, sats, more = [] }) {
   const icon = el('span', { className: 'ic' }); icon.innerHTML = `<svg class="i" viewBox="0 0 24 24"><use href="#i-${sats > 0 ? 'in' : 'out'}"/></svg>`;
@@ -163,7 +168,7 @@ function waitingRow(p) {
   button('Copy signed payment', async (b) => { try { await navigator.clipboard.writeText(p.hex); b.textContent = 'Copied'; } catch { row.after(el('div', { className: 'code', textContent: p.hex })); } });
   button('Forget', () => { keep(waiting().filter((x) => x.txid !== p.txid)); draw(); say('Forgotten here, and its coins can be used again. If it already went out, it can still be mined.'); });
   return activity({ id: p.txid, cls: 'wait', what: knownAs('Sending', 'to', [p.to]), when: !p.reply ? 'Waiting to be mined' : p.reply.ok ? 'A node has it; waiting to be mined' : `A node refused it: ${p.reply.why}`, sats: -(p.amount + p.fee),
-    more: [el('small', { textContent: `${coinsText(p.amount)} to ${p.to}, fee ${coinsText(p.fee)}`, style: 'overflow-wrap:anywhere' }), row] });
+    more: [el('small', { textContent: `${coinsText(p.amount)} to ${p.to}, fee ${coinsText(p.fee)}`, style: 'overflow-wrap:anywhere' }), ...(p.reply?.ok ? [lookUp(p.txid)] : []), row] });
 }
 
 // ---- payments on their way in ----
