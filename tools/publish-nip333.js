@@ -86,6 +86,9 @@ async function tick() {
   else log(`publish NOT acked (${unacked} consecutive)`);
 }
 
-await tick();
-if (flag('once')) { pool?.close(); process.exit(0); }
-setInterval(() => tick().catch((e) => log(`error: ${e.message}`)), Number(opt('poll', 10)) * 1000);
+if (flag('once')) { await tick(); pool?.close(); process.exit(0); }
+// The first try is allowed to fail too: at boot this can start before the node answers. (Under pm2 a throw
+// here didn't end the process, it left it running and doing nothing.)
+const attempt = () => tick().catch((e) => log(`error: ${e.message}`));
+await attempt();
+setInterval(attempt, Number(opt('poll', 10)) * 1000);

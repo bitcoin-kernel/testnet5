@@ -26,7 +26,7 @@
   #state{margin-left:auto;text-transform:none;letter-spacing:0}
   .bar{height:3px;background:var(--bd)}.bar i{display:block;height:100%;width:0;background:var(--ac);transition:width .3s}
   button{padding:10px 16px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--fg);font:600 14px var(--body);cursor:pointer}
-  button.main{background:var(--fg);color:var(--bg);border-color:var(--fg)}button:hover{border-color:var(--ac)}
+  button.main{background:var(--fg);color:var(--bg);border-color:var(--fg)}button:hover{border-color:var(--ac)}button:disabled{opacity:.4;cursor:default;border-color:var(--bd)}
   .sec{padding:20px;border-top:1px solid var(--bd)}.sec:first-of-type{border-top:0}
   .l{font:500 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
   .big{font:700 40px/1.15 var(--display);letter-spacing:-.04em;margin:4px 0 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -244,7 +244,7 @@
   $('go').onclick = send;
 
   function onUpdate(n) {
-    const height = n.chain?.height ?? -1, top = Math.max(n.networkTip ?? 0, n.currentTo ?? 0);
+    const height = n.chain?.height ?? -1, top = n.target;
     if (height < 0) return;
     if (top) $('bar').style.width = `${Math.min(100, (height / top) * 100)}%`;
     status(n.busy ? `checking blocks: ${fmt(height)}${top ? ` of ${fmt(top)}` : ''}` : `every block checked, up to ${fmt(height)}`, n.busy ? '' : 'ok');
