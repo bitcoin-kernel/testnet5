@@ -26,10 +26,10 @@
 <meta name="twitter:description" content="Receive and send testnet5 coins from your browser tab. It checks the whole chain itself, and no server is asked about your address. Test coins only.">
 <meta name="twitter:image" content="https://bitcoin-kernel.com/testnet5/og-wallet.png?v=1">
 <style>
-  :root{color-scheme:light;--bg:#f7f8f3;--fg:#17211b;--mut:#5d685f;--bd:#e1e6dd;--pan:#fffefb;--ac:#ed7c2c;--ac2:#b95216;--good:#2f7a45;--bad:#b42318;--soft:#fff3e8;
+  :root{color-scheme:light;--bg:#f7f8f3;--fg:#17211b;--mut:#5d685f;--bd:#e1e6dd;--pan:#fffefb;--ac:#36990f;--ac2:#25700a;--t5:#6aeb33;--logo:#ed7c2c;--wait:#b04d13;--warm:#fff3e8;--good:#2f7a45;--bad:#b42318;--soft:#eefbe7;
     --display:Manrope,"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--body:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
     --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-  @media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#121815;--fg:#e8efe9;--mut:#9aa79d;--bd:#2a352e;--pan:#19221d;--ac:#f08a3e;--ac2:#f2a065;--good:#6cc48a;--bad:#ef6b5f;--soft:#2b2015}}
+  @media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#121815;--fg:#e8efe9;--mut:#9aa79d;--bd:#2a352e;--pan:#19221d;--ac:#6aeb33;--ac2:#8bf05e;--logo:#f08a3e;--wait:#f2a065;--warm:#2b2015;--good:#6cc48a;--bad:#ef6b5f;--soft:#1b2c16}}
   *{box-sizing:border-box}
   [hidden]{display:none!important}
   body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 var(--body);-webkit-font-smoothing:antialiased}
@@ -37,10 +37,10 @@
   :focus-visible{outline:2px solid var(--ac);outline-offset:2px}
   .app{max-width:600px;margin:0 auto;padding:0 20px 32px}
   header{display:flex;align-items:center;gap:12px;padding:22px 2px 16px}
-  .brand{font:800 20px var(--display);letter-spacing:-.045em;color:var(--fg);text-decoration:none}.brand b{color:var(--ac)}
-  header em{font:600 12px var(--body);color:var(--ac2);background:var(--soft);padding:3px 9px;border-radius:20px}
+  .brand{font:800 20px var(--display);letter-spacing:-.045em;color:var(--fg);text-decoration:none}.brand b{color:var(--logo)}
+  header em{font:600 12px var(--body);color:#17211b;background:var(--t5);padding:3px 9px;border-radius:20px}
   #pill{margin-left:auto;font-size:14px;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
-  .dot{display:inline-block;width:8px;height:8px;margin-right:10px;border-radius:50%;background:var(--ac)}.dot.ok{background:var(--good);box-shadow:0 0 0 4px color-mix(in srgb,var(--good) 18%,transparent)}.dot.bad{background:var(--bad)}
+  .dot{display:inline-block;width:8px;height:8px;margin-right:10px;border-radius:50%;background:var(--logo)}.dot.ok{background:var(--good);box-shadow:0 0 0 4px color-mix(in srgb,var(--good) 18%,transparent)}.dot.bad{background:var(--bad)}
   .bar{height:3px;margin:0 2px 12px;border-radius:3px;background:var(--bd);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--ac);transition:width .3s}
   svg.i{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
   #tabs{display:flex;gap:4px;padding:4px;border-radius:14px;background:color-mix(in srgb,var(--fg) 6%,transparent)}
@@ -65,13 +65,13 @@
   .bal{text-align:center;padding:20px 0 6px}
   .big{font:800 clamp(34px,10vw,54px)/1.15 var(--display);letter-spacing:-.05em;margin:2px 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.big span+span{font-size:22px;color:var(--mut);letter-spacing:-.02em}
   .two{display:flex;gap:12px;margin:22px auto 0;max-width:340px}.two>*{flex:1}
-  .ask{display:flex;gap:16px;align-items:center;padding:14px 18px;border-radius:18px;background:var(--soft)}.ask div{flex:1}
+  .ask{display:flex;gap:16px;align-items:center;padding:14px 18px;border-radius:18px;background:var(--warm)}.ask div{flex:1}
   .tx{border-top:1px solid var(--bd)}.tx:first-child{border-top:0}
   .tx summary{display:flex;align-items:center;gap:14px;padding:12px 0;cursor:pointer;list-style:none}.tx summary::-webkit-details-marker{display:none}
   .tx summary div{flex:1;min-width:0}.tx b,.set b{display:block;overflow-wrap:anywhere;font-size:15px;font-weight:600}
   .tx strong{font:700 16px var(--display);font-variant-numeric:tabular-nums}
   .ic{width:38px;height:38px;flex:none;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--fg) 6%,transparent);color:var(--mut)}
-  .in .ic{background:color-mix(in srgb,var(--good) 13%,transparent)}.in .ic,.in strong{color:var(--good)}.wait .ic{background:var(--soft)}.wait .ic,.wait strong{color:var(--ac2)}
+  .in .ic{background:color-mix(in srgb,var(--good) 13%,transparent)}.in .ic,.in strong{color:var(--good)}.wait .ic{background:var(--warm)}.wait .ic,.wait strong{color:var(--wait)}
   .more{padding:0 0 16px 52px;display:grid;gap:10px}.more .code{font-size:12.5px;color:var(--mut)}
   .f{display:block;font-size:14px;font-weight:600;color:var(--mut);margin:14px 0 6px}
   #to{width:100%}
@@ -83,7 +83,7 @@
   #address{max-width:27em;margin:0 auto;font-size:15px;line-height:1.8;text-align:center}.fours>span{display:inline-block;margin:0 .3em}td .fours{font:13.5px/1.7 var(--mono)}td .fours>span{margin:0 0 0 .6em}
   .set{display:flex;align-items:center;gap:16px;padding:13px 0;border-top:1px solid var(--bd)}h2+.set{border-top:0}.set>:first-child{flex:1;min-width:0}.set small{overflow-wrap:anywhere}
   .sw{appearance:none;flex:none;width:46px;height:27px;padding:0;border:0;border-radius:20px;background:color-mix(in srgb,var(--fg) 22%,transparent);position:relative;cursor:pointer}.sw:before{content:"";position:absolute;left:3px;top:3px;width:21px;height:21px;border-radius:50%;background:#fff;transition:left .15s}.sw:checked{background:var(--good)}.sw:checked:before{left:22px}
-  .panel{margin:0 0 14px;padding:16px;border-radius:14px;background:var(--soft)}.panel .code{margin:12px 0}.panel .row{margin-top:12px}
+  .panel{margin:0 0 14px;padding:16px;border-radius:14px;background:var(--warm)}.panel .code{margin:12px 0}.panel .row{margin-top:12px}
   footer{margin-top:24px;padding:16px 2px 0;border-top:1px solid var(--bd);color:var(--mut);font-size:13.5px}footer p{margin:0 0 8px}
   @media (max-width:560px){
     .app{padding:0 16px calc(104px + env(safe-area-inset-bottom))}

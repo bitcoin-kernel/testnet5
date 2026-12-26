@@ -19,23 +19,23 @@
 <meta name="twitter:description" content="Every testnet5 block since genesis, checked in the browser with BIP54: no snapshot, no trusted server, tip signed on Nostr.">
 <meta name="twitter:image" content="https://bitcoin-kernel.com/testnet5/og.png?v=1">
 <style>
-  :root{--bg:#f7f8f3;--fg:#17211b;--mut:#5d685f;--bd:#dde3da;--pan:#fffdf8;--ac:#ed7c2c;--ac2:#b95216;--good:#2f7a45;--bad:#b42318;--soft:#fff0e3;
+  :root{--bg:#f7f8f3;--fg:#17211b;--mut:#5d685f;--bd:#dde3da;--pan:#fffdf8;--ac:#36990f;--ac2:#25700a;--logo:#ed7c2c;--good:#2f7a45;--bad:#b42318;
     --display:Manrope,"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--body:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
     --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--shadow:0 30px 80px rgba(36,51,40,.09),0 3px 12px rgba(36,51,40,.04)}
-  @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121815;--fg:#e8efe9;--mut:#9aa79d;--bd:#2a352e;--pan:#18201b;--ac:#f08a3e;--ac2:#f2a065;--good:#6cc48a;--bad:#ef6b5f;--soft:#2b2015;--shadow:none}}
+  @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121815;--fg:#e8efe9;--mut:#9aa79d;--bd:#2a352e;--pan:#18201b;--ac:#6aeb33;--ac2:#8bf05e;--logo:#f08a3e;--good:#6cc48a;--bad:#ef6b5f;--shadow:none}}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 var(--body);-webkit-font-smoothing:antialiased}
   a{color:var(--ac2);text-underline-offset:3px}
   .wrap{max-width:920px;margin:0 auto;padding:0 16px}
   nav{position:sticky;top:0;z-index:10;border-bottom:1px solid var(--bd);background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(18px)}
   nav .wrap{display:flex;align-items:center;gap:18px;height:64px}
-  .brand{font:800 20px var(--display);letter-spacing:-.045em;color:var(--fg);text-decoration:none;margin-right:auto}.brand b{color:var(--ac)}
+  .brand{font:800 20px var(--display);letter-spacing:-.045em;color:var(--fg);text-decoration:none;margin-right:auto}.brand b{color:var(--logo)}
   nav a:not(.brand){color:var(--mut);font-size:14px;text-decoration:none}nav a:not(.brand):hover{color:var(--fg)}
   h1{font:700 clamp(36px,6vw,58px)/1.05 var(--display);letter-spacing:-.055em;margin:48px 0 0}
   .sub{color:var(--mut);font-size:18px;max-width:40rem;margin:16px 0 0}
   .panel{margin:32px 0 0;border:1px solid var(--bd);border-radius:22px;background:var(--pan);box-shadow:var(--shadow);overflow:hidden}
   .head{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--bd);font:500 12px var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--mut)}
-  .dot{width:9px;height:9px;border-radius:50%;background:var(--ac);flex:none}.dot.ok{background:var(--good);box-shadow:0 0 0 4px color-mix(in srgb,var(--good) 18%,transparent)}.dot.bad{background:var(--bad)}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--logo);flex:none}.dot.ok{background:var(--good);box-shadow:0 0 0 4px color-mix(in srgb,var(--good) 18%,transparent)}.dot.bad{background:var(--bad)}
   #state{margin-left:auto;text-transform:none;letter-spacing:0}
   .bar{height:3px;background:var(--bd)}.bar i{display:block;height:100%;width:0;background:var(--ac);transition:width .3s}
   .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--bd)}
