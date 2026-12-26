@@ -99,6 +99,16 @@
   <footer>Blocks: sealed epoch files (<a href="./epochs/index.json">index</a>), then the newest ones as one file from our bucket, fetched when Nostr announces a block, and looked at every 10 minutes (<a href="https://pub-8cae8bad22cf4f44b22188af9b1c0064.r2.dev/testnet5/current.json">current</a>). Network tip: the signed NIP-333 headers event (<code>d=tbtc5</code>) on Nostr relays, checked in the tab. Engine: <a href="https://github.com/bitcoin-desktop/schema">bitcoin-desktop/schema</a>, the same version as the node. Node: <a href="https://github.com/bitcoin-kernel/testnet5">bitcoin-kernel/testnet5</a>.</footer>
 </main>
 
+<script type="importmap">{
+ "imports": {
+  "./src/bip54.js": "./src/bip54.js?v=78f7fc83e8",
+  "./src/browser.js": "./src/browser.js?v=43f106dfea",
+  "./src/chain.js": "./src/chain.js?v=55d01a1d68",
+  "./src/epoch-file.js": "./src/epoch-file.js?v=ec08250509",
+  "./src/nip333.js": "./src/nip333.js?v=1613711ba3",
+  "./src/nostr-tx.js": "./src/nostr-tx.js?v=17993f0a68"
+ }
+}</script>
 <script type="module">
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => Number(n).toLocaleString();
@@ -121,7 +131,7 @@
         : top === c.height ? (n.nostr.hash === c.tip ? `; level with the signed tip on Nostr (${n.nostr.relays} relay${n.nostr.relays === 1 ? '' : 's'})` : '; DIFFERENT tip from Nostr at this height') : '; ahead of the tip on Nostr') : '');
   }
   try {
-    const [{ BrowserNode }, { NIP333 }, { listen }] = await Promise.all(['browser', 'nip333', 'nostr-tx'].map((f) => import(`./src/${f}.js`)));
+    const [{ BrowserNode }, { NIP333 }, { listen }] = await Promise.all([import('./src/browser.js'), import('./src/nip333.js'), import('./src/nostr-tx.js')]);
     node = new BrowserNode({ onUpdate: render, log, quick: true });
     $('recheck').disabled = false;
     $('recheck').onclick = async () => { await node.forget().catch(() => {}); location.reload(); };
