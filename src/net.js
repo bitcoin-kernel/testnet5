@@ -62,7 +62,7 @@ export class Net {
   #onTx(tx) {
     const txid = this.k.codec.txid(tx);
     if (this.chain.txAt.has(txid) || this.mempool.has(txid)) return;
-    const why = this.check(tx);
+    const why = this.admit(tx);
     if (!why) this.mempool.set(txid, tx);
   }
 
@@ -85,6 +85,20 @@ export class Net {
 
   // Drop pool entries a new block made invalid (spent inputs, double spends). Works from a snapshot:
   // deleting and re-adding keys while iterating the live Map re-queues them, and the loop never ends.
+  // What a transaction needs to come in, besides check(): scripts and signatures (without them anyone could
+  // hold up anyone's coins with a forgery), Core's size limit and lowest fee, and room.
+  admit(tx) {
+    const why = this.check(tx);
+    if (why) return why;
+    const { codec, blocks, interpreter } = this.k, vsize = codec.txVsize(tx), cache = {};
+    if (vsize > 100000) return 'too large';
+    const coins = tx.inputs.map(({ prevout: { txid, vout } }) => this.chain.utxo.get(`${txid}:${vout}`)?.output ?? this.mempool.get(txid).outputs[vout]);
+    const sum = (list) => list.reduce((s, o) => s + o.value, 0);
+    if (sum(coins) - sum(tx.outputs) < vsize / 10) return 'the fee is below 0.1 sat/vB';
+    if (this.mempool.size >= 5000) return 'the mempool is full';
+    const flags = blocks.scriptFlags(this.chain.height + 1);
+    return coins.every((c, i) => interpreter.verifyInput(tx, i, c, coins, flags, { cache }).ok === true) ? null : 'a script or signature is not valid';
+  }
   recheck() {
     const pool = [...this.mempool], spent = new Set();
     this.mempool.clear();
@@ -99,7 +113,7 @@ export class Net {
   // pool is sent again. With no peers it would reach nobody, so that is an error.
   broadcast(tx) {
     if (!this.peers.size) throw new Error('the node has no peers right now');
-    const txid = this.k.codec.txid(tx), why = !this.mempool.has(txid) && this.check(tx);
+    const txid = this.k.codec.txid(tx), why = !this.mempool.has(txid) && this.admit(tx);
     if (why) throw new Error(why);
     this.mempool.set(txid, tx);
     for (const p of this.peers.values()) p.send('tx', tx);

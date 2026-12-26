@@ -219,7 +219,7 @@
     const event = await paymentEvent(node.k.params.magic, hex, schnorr);
     const took = (await Promise.all(NIP333.relays.map((url) => post(url, event)))).filter(Boolean).length;
     return took ? `Handed to ${took} of ${NIP333.relays.length} Nostr relays, for a testnet5 node to pass on. It shows in the history once it is mined. If that takes more than an hour, send it again.`
-      : 'No Nostr relay took it, so it has not gone out. It is kept below: send it again, use your own node, or copy it to any testnet5 node.';
+      : 'No Nostr relay said that it took it, so it may not have gone out. It is kept below: send it again, use your own node, or copy it to any testnet5 node.';
   }
 
   // Give it to the node on this computer. -> what to tell the person

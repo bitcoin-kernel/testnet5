@@ -18,13 +18,14 @@ const log = (m) => console.log(`[${new Date().toISOString()}] ${m}`);
 const { magic } = JSON.parse(await readFile(new URL('../src/bip54.jsonld', import.meta.url), 'utf8'))['@graph'].find((n) => n['@id'] === 'btc:testnet5');
 
 const recent = new Map(); // payment -> when it came: every relay sends its own copy
-let queue = Promise.resolve();
+let queue = Promise.resolve(), waiting = 0, told = 0;
 
 async function pass(hex) {
   try {
     const r = await fetch(`${NODE}/tx`, { method: 'POST', body: hex, signal: AbortSignal.timeout(60000) });
     log(`${r.ok ? 'passed on' : 'refused'}: ${(await r.text()).slice(0, 200)}`);
   } catch (e) { log(`the node did not answer: ${e.message}`); }
+  waiting--;
 }
 
 function onEvent(e) {
@@ -32,8 +33,11 @@ function onEvent(e) {
   for (const [h, t] of recent) if (now - t > 60000) recent.delete(h);
   for (const hex of paymentsIn(magic, e)) {
     if (recent.has(hex)) continue;
-    if (recent.size >= MAX) { log('too many payments this minute: one dropped'); continue; }
-    recent.set(hex, now);
+    if (recent.size >= MAX || waiting >= MAX) {
+      if (now - told > 60000) { told = now; log('too many payments: dropping some'); }
+      continue;
+    }
+    recent.set(hex, now); waiting++;
     queue = queue.then(() => pass(hex));
   }
 }
