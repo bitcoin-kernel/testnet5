@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Testnet5 wallet: bitcoin-kernel</title>
 <meta name="description" content="Receive and send testnet5 coins from your browser tab. It checks the whole chain itself, and no server is asked about your address. Test coins only.">
+<link rel="manifest" href="wallet.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Testnet5">
+<meta name="theme-color" content="#f7f8f3" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#121815" media="(prefers-color-scheme:dark)">
 <link rel="canonical" href="https://bitcoin-kernel.com/testnet5/wallet.html">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://bitcoin-kernel.com/testnet5/wallet.html">
@@ -114,6 +120,7 @@
     <div class="card">
       <h2 id="keytitle">Your testnet5 wallet</h2>
       <p class="mut">Test coins only. The key is kept in this browser, unencrypted, and clearing the browser's data deletes it.</p>
+      <p class="mut" id="apart" style="margin-top:10px" hidden>The app on your Home Screen keeps its own keys. To use one from Safari, copy it there under Settings, Backup key.</p>
       <button class="main wide" id="make">Make a new key</button>
       <button class="wide" id="bring" style="margin-top:10px">I have a key</button>
       <form id="import" style="margin-top:16px" hidden><label class="f" for="key">Your key: hex, nsec or WIF</label><div class="row"><input id="key" type="password" autocomplete="off" spellcheck="false" style="flex:1"><button>Use it</button></div></form>
@@ -223,6 +230,8 @@
   const problem = (id, e) => { $(id).textContent = e?.message ?? ''; $(id).hidden = !e; };
 
   const fours = (address) => el('span', { className: 'fours' }, ...address.match(/.{1,4}/g).map((textContent) => el('span', { textContent }))); // easier to check; copies without gaps
+
+  $('apart').hidden = !navigator.standalone; // iPhone and iPad only: other browsers share the keys with the app
 
   // ---- tabs ----
   const TABS = ['wallet', 'send', 'receive', 'settings'];
