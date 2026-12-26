@@ -50,6 +50,19 @@ A first visit to the node page downloads about 47 MB and takes about 2.5 minutes
 - A payment enters its mempool only if its coins exist, its scripts and signatures are valid and it pays at least 0.1 sat/vB.
 - All unspent coins are held in memory. That works because the chain is small.
 
+## Publishing
+
+What the pages load comes from four programs next to a Bitcoin Core testnet5 node and this one. To publish for yourself, put your own keys, relays and file address in `src/network.js`.
+
+| | |
+|---|---|
+| `tools/publish-nip333.js --key <file>` | announces the tip on Nostr; `--dry-run` only shows it |
+| `tools/publish-current.js` | uploads `current.bin` when the tip moves |
+| `tools/relay-payments.js [--key <file>]` | hands payments from Nostr to the node; with a key it also answers the sender |
+| `tools/build-epochs.js` | writes the next sealed file, once a difficulty period is over |
+
+A key file holds a Nostr key as 64 hex digits and must be readable only by you.
+
 ## How it is checked
 
 - `npm test` runs the rules on real testnet5 headers and blocks, on tampered copies, and on small chains made for the tests.

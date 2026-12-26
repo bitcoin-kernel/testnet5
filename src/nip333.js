@@ -3,6 +3,10 @@
 // (proof of work, each linking to the one before, the `tip` tag matching). The highest checked tip wins. No request
 // to any Bitcoin server. `network` is what network.js has: short, relays, tipKey.
 
+// the announcement of a tip, still to be signed; headers: the last ones as hex, oldest first
+export const headersEvent = ({ short }, headers, tip) => ({ kind: 33333, content: headers.join(''),
+  tags: [['d', short], ['n', short], ['tip', String(tip)], ['alt', `Bitcoin headers ${tip - headers.length + 1}-${tip}`]] });
+
 // what to ask a relay for
 export const tipFilter = ({ short, tipKey }) => ({ kinds: [33333], authors: [tipKey], '#d': [short], limit: 3 });
 

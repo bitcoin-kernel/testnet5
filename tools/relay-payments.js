@@ -5,13 +5,12 @@
 //
 //   node tools/relay-payments.js [--node http://127.0.0.1:3497] [--relays a,b] [--max 30] [--key file]
 //
-// With --key (a file with a Nostr key as hex, only for this) it also tells the sender what the node said, at most 10
+// With --key (a file with a Nostr key, see signer.js, only for this) it also tells the sender what the node said, at most 10
 // times a minute. The wallet believes only the key in src/network.js (replyKey). Without it, nothing is published.
-// The signer is the one of bitcoin-desktop/headers, as in tools/publish-nip333.js.
-import { readFile } from 'node:fs/promises';
 import { listen, paymentsIn, hashOf, replyEvent } from '../src/nostr-tx.js';
 import { loadKernel } from '../src/kernel.js';
 import { NETWORK } from '../src/network.js';
+import { signer } from './signer.js';
 
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
@@ -20,15 +19,15 @@ const relays = opt('relays', NETWORK.relays.join(',')).split(',').map((s) => s.t
 const log = (m) => console.log(`[${new Date().toISOString()}] ${m}`);
 const { magic } = (await loadKernel(NETWORK)).params;
 
-const KEY = opt('key'), HEADERS_REPO = process.env.HEADERS_REPO ?? `${process.env.HOME}/remote/github.com/bitcoin-desktop/headers`;
+const KEY = opt('key');
 // Only these are final. After the others (no peers, a coin it doesn't know yet, a full mempool) the payment may still go
 // through, and someone told "refused" could pay twice: then we say nothing.
 const FINAL = /malformed|decode failed|too large|outputs exceed inputs|fee is below|signature is not valid/;
 let sign = null, answers = []; // the last minute's: { at, ok }
 if (KEY) {
-  const { parsePrivateKey, publicKey, finalizeEvent } = await import(`${HEADERS_REPO}/publisher/nostr.js`), priv = parsePrivateKey((await readFile(KEY, 'utf8')).trim());
-  sign = (hash, ok, why) => finalizeEvent(replyEvent(magic, hash, ok, why, publicKey(priv)), priv);
-  log(`answering as ${publicKey(priv)}`);
+  const key = signer(KEY, NETWORK.replyKey);
+  sign = (hash, ok, why) => key.sign(replyEvent(magic, hash, ok, why, key.pubkey));
+  log(`answering as ${key.pubkey}`);
 }
 async function answer(hex, ok, said) {
   answers = answers.filter((a) => Date.now() - a.at < 60000);

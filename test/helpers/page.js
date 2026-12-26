@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { NETWORK } from '../../src/network.js';
+import { headersEvent } from '../../src/nip333.js';
 import { joinBlocks } from '../../src/epoch-file.js';
 import { signEvent, pubkeyOf } from './sign.js';
 
@@ -53,8 +54,7 @@ export async function site(chain, { nodeUrl, network = {}, sealed = 50 }) {
 }
 
 // The announcement of a chain's tip, as tools/publish-nip333.js makes it
-export const tipEvent = (chain, short = NETWORK.short) => asNode({ kind: 33333, tags: [['d', short], ['n', short], ['tip', String(chain.height)]],
-  content: chain.headers.slice(-12).map((h) => chain.k.codec.encodeHex('BlockHeader', h)).join('') });
+export const tipEvent = (chain, short = NETWORK.short) => asNode(headersEvent({ short }, chain.headers.slice(-12).map((h) => chain.k.codec.encodeHex('BlockHeader', h)), chain.height));
 
 // In the page: a WebSocket whose other end is the test
 const STAND_IN = `{ const open = new Map(); let n = 0;
