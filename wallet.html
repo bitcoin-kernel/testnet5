@@ -261,7 +261,8 @@
     const height = n.chain?.height ?? -1, top = n.target;
     if (height < 0) return;
     if (top) $('bar').style.width = `${Math.min(100, (height / top) * 100)}%`;
-    status(n.busy ? `checking blocks: ${fmt(height)}${top ? ` of ${fmt(top)}` : ''}` : `every block checked, up to ${fmt(height)}`, n.busy ? '' : 'ok');
+    const assumed = n.busy || n.assumedTo === null ? '' : `, signatures only after ${fmt(n.assumedTo)}`;
+    status(n.busy ? `checking blocks${n.skipping ? ' without signatures' : ''}: ${fmt(height)}${top ? ` of ${fmt(top)}` : ''}` : `every block checked, up to ${fmt(height)}${assumed}`, n.busy ? '' : 'ok');
     if (!n.busy || Date.now() - drawn > 2000) draw();
   }
 
@@ -286,7 +287,9 @@
     choose(localStorage.getItem(CHOSEN));
     ({ schnorr } = await import('https://esm.sh/@noble/curves@1.4.0/secp256k1')); // the one the keyring uses
     api = await import('./src/browser.js');
-    node = new api.BrowserNode({ onUpdate, log: (s) => console.log(s) });
+    // an experiment: wallet.html?assumevalid=<block hash> (see BrowserNode); the status line says so when it is used
+    const assumeValid = new URLSearchParams(location.search).get('assumevalid')?.toLowerCase();
+    node = new api.BrowserNode({ onUpdate, assumeValid, log: (s) => console.log(s) });
     await node.start();
   } catch (e) { status(`stopped: ${e.message}`, 'bad'); }
 </script>
