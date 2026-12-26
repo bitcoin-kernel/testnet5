@@ -20,9 +20,12 @@ export const asNode = (event) => signEvent(event, KEY);
 
 // chain: what the files hold, always up to its tip. nodeUrl: what the wallet takes for the node on this computer
 // network: what differs from src/network.js; for testnet5 its rules are made easy
+// -> also seal(to): one more sealed file, and current.bin starts after it
 export async function site(chain, { nodeUrl, network = {}, sealed = 50 }) {
   const raw = (from, to) => chain.blocks.slice(from, to + 1).map((b) => Buffer.from(chain.k.codec.encode('Block', b)));
-  const first = joinBlocks(raw(0, sealed), network.id ? chain.k.params.magic : MAGIC);
+  const files = []; // the sealed ones
+  const seal = (to) => { const from = (files.at(-1)?.to ?? -1) + 1, body = joinBlocks(raw(from, to), network.id ? chain.k.params.magic : MAGIC); files.push({ epoch: files.length, file: `epoch-${files.length}.dat`, from, to, lastHash: chain.hashes[to], body }); sealed = to; };
+  seal(sealed);
   const current = () => Buffer.concat(raw(sealed + 1, chain.height).flatMap((b) => { const n = Buffer.alloc(4); n.writeUInt32LE(b.length); return [n, b]; }));
   let origin;
   const change = (path, ...changes) => () => changes.reduce((text, [from, to]) => { if (!text.match(from)) throw new Error(`${path} has no ${from}`); return text.replace(from, to); }, read(path));
@@ -34,8 +37,9 @@ export async function site(chain, { nodeUrl, network = {}, sealed = 50 }) {
       o['@graph'][i] = { ...chain.k.params, '@id': 'btc:testnet5', '@type': 'btc:NetworkParams', magic: MAGIC, bech32Hrp: 'tb', bip54Height: 1e9 };
       return JSON.stringify(o);
     },
-    '/epochs/index.json': () => JSON.stringify({ epochs: [{ epoch: 0, file: 'epoch-0.dat', from: 0, to: sealed, lastHash: chain.hashes[sealed], bytes: first.length, sha256: sha256(first) }] }),
-    '/epochs/epoch-0.dat': () => first,
+    '/epochs/index.json': () => JSON.stringify({ epochs: files.map(({ body, ...e }) => ({ ...e, bytes: body.length, sha256: sha256(body) })) }),
+    '/epochs/epoch-0.dat': () => files[0].body,
+    '/epochs/epoch-1.dat': () => files[1].body,
     '/current/current.json': () => { const b = current(); return JSON.stringify({ file: 'current.bin', from: sealed + 1, to: chain.height, lastHash: chain.tip, bytes: b.length, sha256: sha256(b) }); },
     '/current/current.bin': current,
   };
@@ -50,7 +54,7 @@ export async function site(chain, { nodeUrl, network = {}, sealed = 50 }) {
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   origin = `http://127.0.0.1:${server.address().port}`;
-  return { origin, close: () => { server.closeAllConnections(); server.close(); } };
+  return { origin, seal, close: () => { server.closeAllConnections(); server.close(); } };
 }
 
 // The announcement of a chain's tip, as tools/publish-nip333.js makes it

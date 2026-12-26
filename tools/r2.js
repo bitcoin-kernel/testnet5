@@ -21,12 +21,12 @@ export async function put(name, body, { type = 'application/octet-stream', maxAg
   const user = await login(), dir = await mkdtemp(join(tmpdir(), 'r2-')), file = join(dir, 'body'); // stdin is taken by the keys
   try {
     await writeFile(file, body);
-    const child = spawn('curl', ['-sS', '--fail', '--max-time', '300', '-K', '-', '--aws-sigv4', 'aws:amz:auto:s3', '-X', 'PUT',
-      '-H', `Content-Type: ${type}`, '-H', `Cache-Control: public, max-age=${maxAge}`, '--data-binary', `@${file}`, endpoint + PREFIX + name], { stdio: ['pipe', 'ignore', 'pipe'] });
-    let err = ''; child.stderr.on('data', (d) => { err += d; });
+    const child = spawn('curl', ['-sS', '--fail', '-o', '/dev/null', '-w', '%{http_code}', '--max-time', '300', '-K', '-', '--aws-sigv4', 'aws:amz:auto:s3', '-X', 'PUT',
+      '-H', `Content-Type: ${type}`, '-H', `Cache-Control: public, max-age=${maxAge}`, '--data-binary', `@${file}`, endpoint + PREFIX + name], { stdio: ['pipe', 'pipe', 'pipe'] });
+    let err = '', status = ''; child.stdout.on('data', (d) => { status += d; }); child.stderr.on('data', (d) => { err += d; });
     child.stdin.on('error', () => {}); // curl ended early: its exit code says so
     child.stdin.end(user);
     const code = await new Promise((resolve, reject) => { child.on('error', reject); child.on('close', resolve); });
-    if (code !== 0) throw new Error(`upload of ${name} failed (${code}): ${err.trim().slice(0, 200)}`);
+    if (code !== 0 || !/^2\d\d$/.test(status)) throw new Error(`upload of ${name} failed (${code}, HTTP ${status}): ${err.trim().slice(0, 200)}`);
   } finally { await rm(dir, { recursive: true, force: true }); }
 }

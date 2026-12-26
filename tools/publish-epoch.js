@@ -46,11 +46,11 @@ export async function nextEpoch({ k, rpc, epochs, network, depth = 100, interval
 // Make sure that the public file is this one. get(url) -> its bytes, or null when there is none
 export async function makePublic({ name, file, entry }, { get, put, log = () => {} }) {
   const now = () => `${entry.file}?check=${Date.now()}`, there = await get(now()); // not a cache's answer from before
-  if (there && sha256(there) !== entry.sha256) throw new Error(`${entry.file} is there already and is another file`);
+  if (there && sha256(there) !== entry.sha256) throw new Error(`${entry.file} is there already and is another file. If no list has it, delete it in the bucket and run this again`);
   if (there) return log(`${entry.file} is there already, and is the same`);
   await put(name, file, { maxAge: 86400 });
   const back = await get(now());
-  if (!back || sha256(back) !== entry.sha256) throw new Error(`what came back from ${entry.file} is not what was uploaded`);
+  if (!back || sha256(back) !== entry.sha256) throw new Error(`what came back from ${entry.file} is not what was uploaded. Delete it in the bucket and run this again`);
   log(`uploaded ${entry.file}, and it came back the same`);
 }
 
