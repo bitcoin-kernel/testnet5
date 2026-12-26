@@ -1,0 +1,72 @@
+// Payments over Nostr, so a browser can send without a node of its own: kind 28333 events with the network's
+// magic and the raw transaction, the convention of nostr-protocol/nips#476. The kind is ephemeral: relays
+// pass it on to whoever is listening and don't keep it. tools/relay-payments.js is the listening side.
+// No Node imports: the same file runs in the browser.
+
+const KIND = 28333;
+const MIN_HEX = 120, MAX_HEX = 800000; // the smallest transaction there is, and Core's largest
+const hexOf = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+
+// A payment as a signed event. The key is made here and thrown away: the payment carries its own
+// signatures, and a lasting key would link one payment to the next.
+export async function paymentEvent(magic, hex, schnorr, now = Math.floor(Date.now() / 1000)) {
+  const key = schnorr.utils.randomPrivateKey(), pubkey = hexOf(schnorr.getPublicKey(key));
+  const tags = [['magic', magic], ['transactions', hex]];
+  const id = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([0, pubkey, now, KIND, tags, '']))));
+  return { id: hexOf(id), pubkey, created_at: now, kind: KIND, tags, content: '', sig: hexOf(await schnorr.sign(id, key)) };
+}
+
+// The raw transactions (at most 5) an event carries for our network; [] for anything else. Only their shape is checked
+// here (the node they go to checks the rest), and so not the event's signature either.
+export function paymentsIn(magic, e) {
+  const tag = (name) => (Array.isArray(e?.tags) ? e.tags : []).find((t) => Array.isArray(t) && t[0] === name) ?? [];
+  if (e?.kind !== KIND || tag('magic')[1] !== magic) return [];
+  return tag('transactions').slice(1).filter((h) => typeof h === 'string' && h.length >= MIN_HEX && h.length <= MAX_HEX && h.length % 2 === 0 && /^[0-9a-f]+$/.test(h)).slice(0, 5);
+}
+
+// Give an event to one relay. -> true when the relay says it took it
+export const post = (url, event, timeoutMs = 10000) => new Promise((resolve) => {
+  let ws;
+  const end = (ok) => { clearTimeout(timer); try { ws?.close(); } catch {} resolve(ok); };
+  const timer = setTimeout(end, timeoutMs, false);
+  try { ws = new WebSocket(url); } catch { return end(false); }
+  ws.onopen = () => ws.send(JSON.stringify(['EVENT', event]));
+  ws.onmessage = (m) => { let a; try { a = JSON.parse(m.data); } catch { return; } if (a?.[0] === 'OK' && a[1] === event.id) end(a[2] === true); };
+  ws.onerror = ws.onclose = () => end(false);
+});
+
+// Listen on one relay for good. Asks again every few minutes, which also shows a connection that died
+// quietly. When connections keep failing it waits longer each time (up to 10 minutes), so a relay that is down or
+// turns us away isn't pestered. -> a function that stops it
+export function listen(url, onEvent, { log = () => {}, again = 300000, first = 5000 } = {}) {
+  let wait = first, stop = () => {};
+  const open = () => {
+    let ws, beat, quiet, ended = false;
+    const since = Date.now();
+    stop = () => { ended = true; clearInterval(beat); clearTimeout(quiet); try { ws?.close(); } catch {} };
+    const end = (why) => {
+      if (ended) return;
+      ended = true; clearInterval(beat); clearTimeout(quiet);
+      try { ws?.close(); } catch {}
+      if (Date.now() - since > 60000) wait = first;
+      log(`${url}: ${why}; trying again in ${Math.round(wait / 1000)} s`);
+      const t = setTimeout(open, wait); stop = () => clearTimeout(t); wait = Math.min(wait * 2, 600000);
+    };
+    const ask = () => {
+      clearTimeout(quiet); quiet = setTimeout(end, 30000, 'no answer');
+      try { ws.send(JSON.stringify(['REQ', 'pay', { kinds: [KIND], since: Math.floor(Date.now() / 1000) - 600 }])); } catch { end('closed'); }
+    };
+    quiet = setTimeout(end, 30000, 'no connection');
+    try { ws = new WebSocket(url); } catch (e) { return end(e.message); }
+    ws.onopen = () => { log(`${url}: connected`); ask(); beat = setInterval(ask, again); };
+    ws.onmessage = (m) => {
+      let a; try { a = JSON.parse(m.data); } catch { return; }
+      if (a?.[0] === 'EVENT') onEvent(a[2]);
+      if (a?.[0] === 'EOSE') clearTimeout(quiet);
+      if (a?.[0] === 'CLOSED') end(`turned away: ${typeof a[2] === 'string' ? a[2].slice(0, 100) : ''}`);
+    };
+    ws.onerror = ws.onclose = () => end('closed');
+  };
+  open();
+  return () => stop();
+}
