@@ -113,7 +113,7 @@ test('typed amounts', () => {
 test('a payment on its way in: shown only when it could be mined, and only to who gets it', async () => {
   const c = rich(2), p = plan(c), { txid, hex } = await signPayment(c, p, me.priv, sign), tx = k.codec.decode('Transaction', hex);
   const as = (change) => { const t = structuredClone(tx); change(t); return bytesToHex(k.codec.encode('Transaction', t)); }, to = (h, w = you) => paymentTo(c, h, w.script);
-  assert.deepEqual(to(hex), { txid, amount: COIN, inputs: p.inputs.map((i) => i.key) });
+  assert.deepEqual(to(hex), { txid, amount: COIN, inputs: p.inputs.map((i) => i.key), from: [me.address] });
   assert.equal(to(hex, me), null); // its change is not a payment
   assert.equal(to(hex, wallet('0b'.repeat(32))), null);
   assert.equal(to(as((t) => { t.outputs[0].value += 1; })), null); // the signature is for another amount

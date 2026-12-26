@@ -88,7 +88,7 @@ export function paymentTo(chain, hex, script) {
     if (tx.lockTime >= next || tx.inputs.some(({ sequence: s }) => !(s & 0x80000000) && s & 0xffff)) return null;
     const outs = coins.map((c) => c.output), flags = blocks.scriptFlags(next);
     if (!blocks.validateTransaction(tx).ok || sumOf(outs) - sumOf(tx.outputs) < codec.txVsize(tx) / 10) return null; // no node takes less than 0.1 sat/vB
-    return outs.every((o, i) => interpreter.verifyInput(tx, i, o, outs, flags, { cache }).ok === true) ? { txid: codec.txid(tx), amount, inputs } : null;
+    return outs.every((o, i) => interpreter.verifyInput(tx, i, o, outs, flags, { cache }).ok === true) ? { txid: codec.txid(tx), amount, inputs, from: [...new Set(outs.map((o) => chain.addressOf(o.scriptPubKey)))] } : null;
   } catch { return null; }
 }
 const sumOf = (outputs) => outputs.reduce((s, o) => s + o.value, 0);

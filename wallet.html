@@ -203,6 +203,11 @@
       <div class="set"><label for="usual"><b>Usual fee</b><small>sat/vB, for new payments</small></label><input class="rate" id="usual" inputmode="decimal"></div>
       <p class="err" id="seterr" role="alert" hidden></p>
     </div>
+    <div class="card">
+      <h2>Notices</h2>
+      <div class="set"><label for="notices"><b>When a payment arrives</b><small>Shows a message with the amount while the wallet is open but out of sight. A closed wallet can't tell you anything.</small></label><input type="checkbox" role="switch" class="sw" id="notices"></div>
+      <p class="err" id="noterr" role="alert" hidden></p>
+    </div>
     <div class="card" id="known" hidden><h2>People</h2><p class="mut">Names you typed, kept only in this browser. Change one when you pay them again.</p><div id="list"></div></div>
   </section>
 </main>
@@ -221,8 +226,8 @@
   "./src/nostr-name.js": "./src/nostr-name.js?v=2c41853760",
   "./src/nostr-tx.js": "./src/nostr-tx.js?v=17993f0a68",
   "./src/people.js": "./src/people.js?v=e3f2929134",
-  "./src/send.js": "./src/send.js?v=174299c795",
-  "./src/wallet.js": "./src/wallet.js?v=212429fd70"
+  "./src/send.js": "./src/send.js?v=c2d3daf1f4",
+  "./src/wallet.js": "./src/wallet.js?v=6d37ccb0bc"
  }
 }</script>
 <script type="module">
@@ -239,14 +244,14 @@
   const SENT = 'testnet5-wallet-sent'; // payments signed here and not mined yet: [{ from, txid, hex, to, amount, fee, inputs }]
   const COMING = 'testnet5-wallet-coming'; // payments to a key here, heard of on Nostr: [{ to, txid, amount, inputs, at }]
   const PEOPLE = 'testnet5-wallet-people'; // names typed here for people paid: see src/people.js
-  const SETTINGS = 'testnet5-wallet-settings'; // { full: check every signature, via, rate, saved: [addresses whose key was backed up] }
+  const SETTINGS = 'testnet5-wallet-settings'; // { full: check every signature, via, rate, notices, saved: [addresses whose key was backed up] }
   const NODE = 'http://127.0.0.1:3497'; // `node src/node.js --api 3497`
   const BLOCK_10000 = '000000000000001197a0b1f32456b5e51ff3da376b80dd45008e5774b203d427'; // for fast loading
   let ring, node, me, api, schnorr, plan, all = false, drawn = 0, listed = '', pause, listening, request, owned = new Map(); // owned: script -> address, for every key here
   const open = new Set(); // the rows of the activity list that are unfolded
 
   const stored = (key, ok, other) => { try { const v = JSON.parse(localStorage.getItem(key)); return ok(v) ? v : other; } catch { return other; } };
-  const settings = () => { const s = { full: false, via: 'nostr', rate: 2, ...stored(SETTINGS, (v) => v && typeof v === 'object', {}) }; return { ...s, saved: Array.isArray(s.saved) ? s.saved : [] }; };
+  const settings = () => { const s = { full: false, via: 'nostr', rate: 2, notices: false, ...stored(SETTINGS, (v) => v && typeof v === 'object', {}) }; return { ...s, saved: Array.isArray(s.saved) ? s.saved : [] }; };
   const set = (change) => localStorage.setItem(SETTINGS, JSON.stringify({ ...settings(), ...change }));
   const say = (text) => { $('sendnote').textContent = text; $('sendnote').hidden = !text; };
   const problem = (id, e) => { $(id).textContent = e?.message ?? ''; $(id).hidden = !e; };
@@ -358,9 +363,9 @@
     const known = people(), next = JSON.stringify([known, me.address, mine, due.map((p) => p.txid), v.history, v.txs, node.busy]);
     if (next === listed) return; // or an unfolded row would be rebuilt under the pointer
     listed = next;
-    $('waiting').replaceChildren(...mine.map(waitingRow), ...due.map((p) => activity({ id: p.txid, cls: 'wait', what: 'On its way in', when: 'Not in a block yet', sats: p.amount,
+    $('waiting').replaceChildren(...mine.map(waitingRow), ...due.map((p) => activity({ id: p.txid, cls: 'wait', what: knownAs('On its way in', 'from', p.from, known), when: 'Not in a block yet', sats: p.amount,
       more: [el('small', { textContent: 'Seen on Nostr, and its signatures are valid. The sender can still replace it until it is in a block.' })] })));
-    $('rows').replaceChildren(...v.history.map((h) => activity({ id: h.txid, cls: h.delta > 0 ? 'in' : '', what: h.coinbase ? 'Block reward' : h.delta < 0 ? knownAs('Sent', h.to, known) : 'Received', sats: h.delta,
+    $('rows').replaceChildren(...v.history.map((h) => activity({ id: h.txid, cls: h.delta > 0 ? 'in' : '', what: h.coinbase ? 'Block reward' : h.delta < 0 ? knownAs('Sent', 'to', h.others, known) : knownAs('Received', 'from', h.others, known), sats: h.delta,
       when: `${new Date(h.time * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', ...(new Date(h.time * 1000).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })}${h.wait ? ` · spendable in ${h.wait} blocks` : ''}`, more: [el('small', { textContent: `In block ${fmt(h.height)}` })] })));
     $('none').hidden = v.txs + mine.length + due.length > 0 && v.txs <= v.history.length;
     $('none').textContent = v.txs ? `The latest ${v.history.length} of ${fmt(v.txs)}.` : node.busy ? 'Nothing yet; still checking blocks.' : 'Nothing yet. Your address is under Receive.';
@@ -382,7 +387,7 @@
     button('Use my own node', again(handOver));
     button('Copy signed payment', async (b) => { try { await navigator.clipboard.writeText(p.hex); b.textContent = 'Copied'; } catch { row.after(el('div', { className: 'code', textContent: p.hex })); } });
     button('Forget', () => { keep(waiting().filter((x) => x.txid !== p.txid)); draw(); say('Forgotten here, and its coins can be used again. If it already went out, it can still be mined.'); });
-    return activity({ id: p.txid, cls: 'wait', what: knownAs('Sending', [p.to]), when: 'Waiting to be mined', sats: -(p.amount + p.fee),
+    return activity({ id: p.txid, cls: 'wait', what: knownAs('Sending', 'to', [p.to]), when: 'Waiting to be mined', sats: -(p.amount + p.fee),
       more: [el('small', { textContent: `${coinsText(p.amount)} to ${p.to}, fee ${coinsText(p.fee)}`, style: 'overflow-wrap:anywhere' }), row] });
   }
 
@@ -404,14 +409,35 @@
   function judge(hex) {
     for (const [script, to] of owned) {
       const p = paymentTo(node.chain, hex, script);
+      if (p && !coming().some((x) => x.txid === p.txid && x.to === to)) notice(p.txid, p.amount, knownAs('on its way in', 'from', p.from));
       if (p) localStorage.setItem(COMING, JSON.stringify([...coming().filter((x) => x.to !== to || !x.inputs.some((i) => p.inputs.includes(i))), { ...p, to, at: Date.now() }].slice(-20)));
       if (p) draw();
     }
   }
 
+  // ---- notices ----
+  // While the page is out of sight: in its title, and as a message from the browser if that is switched on.
+  const TITLE = document.title;
+  let told = null; // the last block whose payments were looked at
+  const canNotify = () => 'Notification' in window && 'serviceWorker' in navigator;
+  function notice(txid, sats, what) {
+    if (!document.hidden) return;
+    const text = `+${coinsText(sats)} ${what}`;
+    document.title = `${text} · Testnet5 wallet`;
+    if (settings().notices && canNotify() && Notification.permission === 'granted') navigator.serviceWorker.register('notices.js')
+      .then(() => navigator.serviceWorker.ready).then((r) => r.showNotification(text, { tag: txid, icon: 'icon-192.png', body: 'Testnet5 wallet: test coins' })).catch(() => {}); // the same tag: mined replaces on its way
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) document.title = TITLE; });
+  function noticeMined(chain) {
+    if (told !== null && chain.height > told && document.hidden) for (const [script, address] of owned)
+      for (const h of walletView(chain, address, script).history) if (h.height > told && h.delta > 0 && !h.coinbase) notice(h.txid, h.delta, knownAs('received', 'from', h.others));
+    told = chain.height;
+  }
+
   // ---- sending ----
   const people = () => stored(PEOPLE, Array.isArray, []).filter(isPerson);
-  const knownAs = (what, addresses, list = people()) => { const p = addresses.length === 1 && byAddress(list, addresses[0]); return p ? `${what} to ${p.name}` : what; };
+  // 'Sent' -> 'Sent to Dana', when it is about one address and that has a name
+  const knownAs = (what, link, addresses, list = people()) => { const p = addresses?.length === 1 && byAddress(list, addresses[0]); return p ? `${what} ${link} ${p.name}` : what; };
   function drawPeople() {
     const list = people();
     $('people').replaceChildren(...list.map((p) => el('option', { value: p.name })));
@@ -500,12 +526,18 @@
   // ---- settings ----
   function drawSettings() {
     const s = settings(), own = s.via === 'node';
+    $('notices').checked = s.notices && canNotify() && Notification.permission === 'granted';
     $('fast').checked = !s.full; $('via').value = s.via; $('usual').value = s.rate;
     $('viahelp').textContent = own ? 'The one on this computer. The browser may ask to allow that' : 'No node of your own needed. Relays see the payment and your internet address';
     $('route').textContent = `Signed and checked in this tab, then ${own ? 'handed to the node on this computer' : 'passed on through Nostr relays'}.`;
   }
   $('recheck').onclick = async () => { await node.forget().catch(() => {}); location.reload(); };
   $('fast').onchange = () => set({ full: !$('fast').checked });
+  $('notices').onchange = async () => {
+    const on = $('notices').checked; problem('noterr');
+    if (on && (!canNotify() || await Notification.requestPermission() !== 'granted')) problem('noterr', new Error(canNotify() ? 'the browser does not allow notices from this page' : 'this browser can’t show notices from a page'));
+    set({ notices: on && $('noterr').hidden }); drawSettings();
+  };
   $('via').onchange = () => { set({ via: $('via').value }); drawSettings(); };
   $('usual').onchange = () => {
     const rate = Number($('usual').value), ok = rate >= 1 && rate <= MAX_RATE;
@@ -539,7 +571,7 @@
     const height = n.chain?.height ?? -1, top = n.target;
     if (height < 0) return;
     listening ??= NIP333.relays.map((url) => listen(url, heard, { also: NIP333.filter ? [NIP333.filter] : [] }));
-    if (!n.busy) { const list = early; early = []; list.forEach(judge); }
+    if (!n.busy) { const list = early; early = []; list.forEach(judge); noticeMined(n.chain); }
     if (n.progress != null) $('bar').style.width = `${n.progress * 100}%`;
     $('track').style.visibility = n.busy ? '' : 'hidden';
     const assumed = n.busy || n.assumedTo == null ? '' : `, signatures only after ${fmt(n.assumedTo)}`;
