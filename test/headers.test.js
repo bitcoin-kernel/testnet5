@@ -4,13 +4,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { Codec } from '@bitcoin-desktop/schema/codec/codec.js';
-import { HeaderEngine } from '@bitcoin-desktop/schema/codec/headers.js';
-import { TESTNET5, withTestnet5 } from '../src/params.js';
+import { loadKernel } from '../src/kernel.js';
+import { NETWORK } from '../src/network.js';
 
-const load = async (p) => JSON.parse(await readFile(new URL(import.meta.resolve('@bitcoin-desktop/schema/' + p)), 'utf8'));
-const codec = new Codec(await load('schema/core.jsonld'), await load('schema/proof.jsonld'), await load('schema/p2p.jsonld'));
-const he = HeaderEngine.fromSchemas(codec, withTestnet5(await load('schema/chain.jsonld')), await load('schema/validate.jsonld'), 'btc:testnet5');
+const { codec, headers: he, params } = await loadKernel(NETWORK);
 const headers = (await readFile(new URL('./fixtures/headers-0-2100.hex', import.meta.url), 'utf8')).trim().split('\n').map((h) => codec.decode('BlockHeader', h));
 
 // one rule's verdict for header `hdr` at `height`, in the real chain's context
@@ -21,7 +18,7 @@ function rule(id, hdr, height) {
 }
 
 test('genesis is the BIP95 genesis', () => {
-  assert.equal(codec.blockHash(headers[0]), TESTNET5.genesisHash);
+  assert.equal(codec.blockHash(headers[0]), params.genesisHash);
   assert.equal(headers[0].bits, 0x1a0fffff);
 });
 

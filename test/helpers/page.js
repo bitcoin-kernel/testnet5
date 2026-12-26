@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { NETWORK } from '../../src/network.js';
 import { joinBlocks } from '../../src/epoch-file.js';
 import { signEvent, pubkeyOf } from './sign.js';
 
@@ -17,17 +18,16 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const asNode = (event) => signEvent(event, KEY);
 
 // chain: what the files hold, always up to its tip. nodeUrl: what the wallet takes for the node on this computer
-export async function site(chain, { nodeUrl, sealed = 50 }) {
+// network: what differs from src/network.js; for testnet5 its rules are made easy
+export async function site(chain, { nodeUrl, network = {}, sealed = 50 }) {
   const raw = (from, to) => chain.blocks.slice(from, to + 1).map((b) => Buffer.from(chain.k.codec.encode('Block', b)));
-  const first = joinBlocks(raw(0, sealed), MAGIC);
+  const first = joinBlocks(raw(0, sealed), network.id ? chain.k.params.magic : MAGIC);
   const current = () => Buffer.concat(raw(sealed + 1, chain.height).flatMap((b) => { const n = Buffer.alloc(4); n.writeUInt32LE(b.length); return [n, b]; }));
   let origin;
   const change = (path, ...changes) => () => changes.reduce((text, [from, to]) => { if (!text.match(from)) throw new Error(`${path} has no ${from}`); return text.replace(from, to); }, read(path));
   const special = {
-    '/src/wallet-page.js': change('src/wallet-page.js', [/http:\/\/127\.0\.0\.1:3497/, nodeUrl]),
-    '/src/browser.js': change('src/browser.js', [/https:\/\/cdn\.jsdelivr\.net\/gh\/bitcoin-desktop\/schema@[0-9a-f]{40}/, () => `${origin}/engine`], [/(?<=export const CURRENT = ')[^']+/, () => `${origin}/current/`]),
-    '/src/nip333.js': change('src/nip333.js', [/(?<=pubkey: ')[0-9a-f]{64}/, pubkeyOf(KEY)]),
-    '/src/nostr-tx.js': change('src/nostr-tx.js', [/(?<=pubkey: ')[0-9a-f]{64}/, pubkeyOf(KEY)]),
+    '/src/network.js': () => `export const NETWORK = ${JSON.stringify({ ...NETWORK, node: nodeUrl, files: `${origin}/current/`, tipKey: pubkeyOf(KEY), replyKey: pubkeyOf(KEY), ...network })};`,
+    '/src/browser.js': change('src/browser.js', [/https:\/\/cdn\.jsdelivr\.net\/gh\/bitcoin-desktop\/schema@[0-9a-f]{40}/, () => `${origin}/engine`]),
     '/src/bip54.jsonld': () => { // easy blocks; the rules themselves have their own tests
       const o = JSON.parse(read('src/bip54.jsonld')), i = o['@graph'].findIndex((n) => n['@id'] === 'btc:testnet5');
       o['@graph'][i] = { ...chain.k.params, '@id': 'btc:testnet5', '@type': 'btc:NetworkParams', magic: MAGIC, bech32Hrp: 'tb', bip54Height: 1e9 };
@@ -53,7 +53,7 @@ export async function site(chain, { nodeUrl, sealed = 50 }) {
 }
 
 // The announcement of a chain's tip, as tools/publish-nip333.js makes it
-export const tipEvent = (chain) => asNode({ kind: 33333, tags: [['d', 'tbtc5'], ['n', 'tbtc5'], ['tip', String(chain.height)]],
+export const tipEvent = (chain, short = NETWORK.short) => asNode({ kind: 33333, tags: [['d', short], ['n', short], ['tip', String(chain.height)]],
   content: chain.headers.slice(-12).map((h) => chain.k.codec.encodeHex('BlockHeader', h)).join('') });
 
 // In the page: a WebSocket whose other end is the test
@@ -61,10 +61,14 @@ const STAND_IN = `{ const open = new Map(); let n = 0;
   globalThis.WebSocket = class { constructor(url) { this.n = ++n; open.set(this.n, this); setTimeout(() => this.onopen?.()); } send(text) { toRelay(JSON.stringify([this.n, text])); } close() { open.delete(this.n); } };
   globalThis.fromRelay = (n, message) => open.get(n)?.onmessage?.({ data: JSON.stringify(message) }); }`;
 
+// does an event match one of the filters, as a relay would judge it
+const asked = (filters, e) => filters.some((f) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey))
+  && Object.entries(f).every(([name, values]) => name[0] !== '#' || e.tags.some(([t, v]) => t === name[1] && values.includes(v))));
+
 // relay: { tip: the event to answer with, take: whether it takes payments }; the events taken are in `sent`
 export async function browser(relay) {
   const data = fileURLToPath(new URL('data/', ROOT)); mkdirSync(data, { recursive: true }); // not in the temporary folder: a snap's Chrome has its own
-  const profile = mkdtempSync(`${data}pages-`), errors = [], sent = [], subs = new Set();
+  const profile = mkdtempSync(`${data}pages-`), errors = [], sent = [], subs = new Map(); // connection -> the filters of its subscription
   const child = spawn(CHROME, ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--no-first-run', '--disable-gpu', '--window-size=760,900',
     '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE cdn.jsdelivr.net, EXCLUDE esm.sh', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const gone = new Promise((r) => child.on('exit', r));
@@ -77,10 +81,10 @@ export async function browser(relay) {
     const call = (method, params = {}) => new Promise((resolve, reject) => { calls.set(++id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params, sessionId: session })); });
     quit = () => { session = undefined; call('Browser.close').catch(() => {}); };
     const say = (n, message) => call('Runtime.evaluate', { expression: `fromRelay(${n}, ${JSON.stringify(message)})` }).catch(() => {});
-    const cast = (event) => Promise.all([...subs].map((n) => say(n, ['EVENT', 'pay', event])));
+    const cast = (event) => Promise.all([...subs].filter(([, filters]) => asked(filters, event)).map(([n]) => say(n, ['EVENT', 'pay', event])));
     const heard = ([n, text]) => {
-      const [what, x] = JSON.parse(text);
-      if (what === 'REQ') { if (x === 'pay') subs.add(n); if (relay.tip) say(n, ['EVENT', x, relay.tip]); say(n, ['EOSE', x]); }
+      const [what, x, ...filters] = JSON.parse(text);
+      if (what === 'REQ') { if (x === 'pay') subs.set(n, filters); if (relay.tip && asked(filters, relay.tip)) say(n, ['EVENT', x, relay.tip]); say(n, ['EOSE', x]); }
       if (what === 'EVENT') { if (relay.take) { sent.push(x); cast(x); } say(n, ['OK', x.id, relay.take, '']); }
     };
     ws.onmessage = ({ data }) => {

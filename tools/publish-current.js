@@ -6,19 +6,19 @@
 //
 //   node tools/publish-current.js [--every 10] [--once] [--rpc …] [--cookie …]
 //
-// R2 keys come from ~/.aws/credentials [r2] and are never printed. Bucket and paths below.
+// R2 keys come from ~/.aws/credentials [r2] and are never printed. The bucket is below, its public address in src/network.js.
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { rpcBatch } from '../src/core-rpc.js';
+import { NETWORK } from '../src/network.js';
 
 const run = promisify(execFile);
 const arg = (name, dflt) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : dflt; };
 const EVERY = Number(arg('--every', 10));
 const ENDPOINT = 'https://d705ea401fbfa0d91735b26b0d1aa69d.r2.cloudflarestorage.com/assumeutxo';
-const PREFIX = 'testnet5/';
-export const PUBLIC = 'https://pub-8cae8bad22cf4f44b22188af9b1c0064.r2.dev/testnet5/';
+const PREFIX = new URL(NETWORK.files).pathname.slice(1); // the bucket's public address is NETWORK.files
 const log = (s) => console.log(`${new Date().toISOString().slice(11, 19)} ${s}`);
 
 async function r2Keys() {
@@ -53,7 +53,7 @@ async function once() {
   const parts = [];
   for (const hex of raws) { const b = Buffer.from(hex, 'hex'); const len = Buffer.alloc(4); len.writeUInt32LE(b.length); parts.push(len, b); }
   const file = Buffer.concat(parts);
-  const meta = { network: 'testnet5', format: 'u32le length + raw block, repeated', file: 'current.bin', from, to: tip,
+  const meta = { network: NETWORK.name, format: 'u32le length + raw block, repeated', file: 'current.bin', from, to: tip,
     lastHash: hashes.at(-1), bytes: file.length, sha256: createHash('sha256').update(file).digest('hex'), built: new Date().toISOString() };
   const keys = await r2Keys();
   if (!keys.key || !keys.secret) throw new Error('no [r2] keys in ~/.aws/credentials');

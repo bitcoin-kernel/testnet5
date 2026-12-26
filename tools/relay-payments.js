@@ -1,23 +1,24 @@
 #!/usr/bin/env node
-// Passes payments from Nostr to a testnet5 node, so the wallet page works without a node of its own.
+// Passes payments from Nostr to a node, so the wallet page works without a node of its own.
 // Listens for kind 28333 (see src/nostr-tx.js) and gives each payment to the node's POST /tx, which checks
 // it fully. Anyone can post there, so it takes at most --max new payments a minute, one at a time.
 //
 //   node tools/relay-payments.js [--node http://127.0.0.1:3497] [--relays a,b] [--max 30] [--key file]
 //
 // With --key (a file with a Nostr key as hex, only for this) it also tells the sender what the node said, at most 10
-// times a minute. The wallet believes only the key in src/nostr-tx.js (REPLY). Without it, nothing is published.
+// times a minute. The wallet believes only the key in src/network.js (replyKey). Without it, nothing is published.
 // The signer is the one of bitcoin-desktop/headers, as in tools/publish-nip333.js.
 import { readFile } from 'node:fs/promises';
 import { listen, paymentsIn, hashOf, replyEvent } from '../src/nostr-tx.js';
-import { NIP333 } from '../src/nip333.js';
+import { loadKernel } from '../src/kernel.js';
+import { NETWORK } from '../src/network.js';
 
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
-const NODE = opt('node', 'http://127.0.0.1:3497'), MAX = Number(opt('max', 30));
-const relays = opt('relays', NIP333.relays.join(',')).split(',').map((s) => s.trim());
+const NODE = opt('node', NETWORK.node), MAX = Number(opt('max', 30));
+const relays = opt('relays', NETWORK.relays.join(',')).split(',').map((s) => s.trim());
 const log = (m) => console.log(`[${new Date().toISOString()}] ${m}`);
-const { magic } = JSON.parse(await readFile(new URL('../src/bip54.jsonld', import.meta.url), 'utf8'))['@graph'].find((n) => n['@id'] === 'btc:testnet5');
+const { magic } = (await loadKernel(NETWORK)).params;
 
 const KEY = opt('key'), HEADERS_REPO = process.env.HEADERS_REPO ?? `${process.env.HOME}/remote/github.com/bitcoin-desktop/headers`;
 // Only these are final. After the others (no peers, a coin it doesn't know yet, a full mempool) the payment may still go

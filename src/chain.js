@@ -1,4 +1,4 @@
-// The testnet5 chain in memory: every block, validated in full as it is connected, the set of
+// The chain in memory: every block, validated in full as it is connected, the set of
 // unspent coins, and the indexes the API needs (txid -> where it is, address -> txids). The coins
 // each block spent are kept too, so a reorg undoes only the blocks above the fork.
 
@@ -36,7 +36,7 @@ export class Chain {
   // Genesis is fixed by the network; its coinbase is not a coin (as in Core).
   setGenesis(block) {
     const hash = this.k.codec.blockHash(block.header);
-    if (hash !== this.k.params.genesisHash) throw new Error(`genesis ${hash} is not testnet5's`);
+    if (hash !== this.k.params.genesisHash) throw new Error(`genesis ${hash} is not ${this.k.params.name}'s`);
     this.#push(block, hash);
     this.#index(block, 0);
   }

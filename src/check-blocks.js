@@ -1,24 +1,17 @@
 #!/usr/bin/env node
-// Validate every testnet5 block from genesis with the bitcoin-kernel engine and the BIP54
-// overlay, keeping the whole set of unspent coins in memory, then compare it with Core's
-// gettxoutsetinfo. Blocks come from a local testnet5 node over RPC.
+// Validate every block from genesis with the bitcoin-kernel engine, keeping the whole set of unspent coins in memory, then compare it with Core's
+// gettxoutsetinfo. Blocks come from a local Bitcoin Core node over RPC.
 //
 //   node src/check-blocks.js [--rpc http://127.0.0.1:18352] [--cookie <path>] [--to <height>]
 
-import { readFile } from 'node:fs/promises';
-import { createKernel } from '@bitcoin-desktop/schema/codec/kernel.js';
-import { loadBip54 } from './kernel.js';
+import { loadKernel } from './kernel.js';
+import { NETWORK } from './network.js';
 import { rpcBatch } from './core-rpc.js';
 
 const arg = (name, dflt) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : dflt; };
 const rpc = async (method, ...params) => (await rpcBatch([[method, params]]))[0];
 
-const load = async (p) => JSON.parse(await readFile(new URL(import.meta.resolve('@bitcoin-desktop/schema/' + p)), 'utf8'));
-const k = createKernel({
-  core: await load('schema/core.jsonld'), proof: await load('schema/proof.jsonld'), script: await load('schema/script.jsonld'),
-  chain: await load('schema/chain.jsonld'), validate: await load('schema/validate.jsonld'),
-  network: 'btc:testnet5', overlays: [await loadBip54()],
-});
+const k = await loadKernel(NETWORK);
 
 const tip = Number(arg('--to', await rpc('getblockcount')));
 const t0 = Date.now();
@@ -61,8 +54,8 @@ let total = 0;
 for (const c of utxo.values()) total += c.output.value;
 const core = await rpc('gettxoutsetinfo', 'none');
 
-console.log(`testnet5 blocks 0..${tip}: ${txs} transactions, validated in ${ms - fetchMs} ms (+${fetchMs} ms fetching)`);
-console.log(`rules: ${tip - fails.length}/${tip} blocks pass every engine rule and every BIP54 rule`);
+console.log(`${NETWORK.name} blocks 0..${tip}: ${txs} transactions, validated in ${ms - fetchMs} ms (+${fetchMs} ms fetching)`);
+console.log(`rules: ${tip - fails.length}/${tip} blocks pass every rule`);
 for (const f of fails.slice(0, 10)) console.log(`  FAIL ${f.height}: ${f.why.join(', ')}`);
 console.log(`not judged (rule: blocks): ${Object.entries(notJudged).map(([r, n]) => `${r.replace(/^.*rule-/, '')} ${n}`).join(', ') || 'none'}`);
 const sameTip = core.height === tip;

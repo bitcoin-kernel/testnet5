@@ -103,11 +103,12 @@
  "imports": {
   "./src/bip54.js": "./src/bip54.js?v=78f7fc83e8",
   "./src/bip54.jsonld": "./src/bip54.jsonld?v=2d91516524",
-  "./src/browser.js": "./src/browser.js?v=09058bbe13",
-  "./src/chain.js": "./src/chain.js?v=55d01a1d68",
-  "./src/epoch-file.js": "./src/epoch-file.js?v=ec08250509",
-  "./src/nip333.js": "./src/nip333.js?v=1613711ba3",
-  "./src/nostr-tx.js": "./src/nostr-tx.js?v=4f40ec693e"
+  "./src/browser.js": "./src/browser.js?v=0413d361ce",
+  "./src/chain.js": "./src/chain.js?v=8ed061eccd",
+  "./src/epoch-file.js": "./src/epoch-file.js?v=aa52d9737d",
+  "./src/network.js": "./src/network.js?v=5bbf3b6d39",
+  "./src/nip333.js": "./src/nip333.js?v=aca9386ae3",
+  "./src/nostr-tx.js": "./src/nostr-tx.js?v=f7584bde79"
  }
 }</script>
 <script type="module">
@@ -132,12 +133,12 @@
         : top === c.height ? (n.nostr.hash === c.tip ? `; level with the signed tip on Nostr (${n.nostr.relays} relay${n.nostr.relays === 1 ? '' : 's'})` : '; DIFFERENT tip from Nostr at this height') : '; ahead of the tip on Nostr') : '');
   }
   try {
-    const [{ BrowserNode }, { NIP333 }, { listen }] = await Promise.all([import('./src/browser.js'), import('./src/nip333.js'), import('./src/nostr-tx.js')]);
-    node = new BrowserNode({ onUpdate: render, log, quick: true });
+    const [{ BrowserNode }, { NETWORK }, { tipFilter }, { listen }] = await Promise.all([import('./src/browser.js'), import('./src/network.js'), import('./src/nip333.js'), import('./src/nostr-tx.js')]);
+    node = new BrowserNode({ network: NETWORK, onUpdate: render, log, quick: true });
     $('recheck').disabled = false;
     $('recheck').onclick = async () => { await node.forget().catch(() => {}); location.reload(); };
     let stops;
-    const hear = () => { stops ??= NIP333.relays.map((url) => listen(url, (e) => node.announced(e), { payments: false, also: [NIP333.filter] })); };
+    const hear = () => { stops ??= NETWORK.relays.map((url) => listen(url, (e) => node.announced(e), { payments: false, also: [tipFilter(NETWORK)] })); };
     addEventListener('pagehide', () => { stops?.forEach((stop) => stop()); stops = null; });
     addEventListener('pageshow', hear);
     hear();
