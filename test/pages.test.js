@@ -86,6 +86,7 @@ test('wallet.html', { skip: !CHROME && 'no Chrome or Chromium here' }, async (t)
       await pay('1.25');
       assert.equal(page.sent.length, 3); // one copy for each relay
       assert.match(await note(), /Handed to 3 of 3/);
+      assert.match(await run("$('pace').hidden ? '' : $('pace').textContent"), /^Last block: \d+ days ago\. Lately one comes every 10 minutes on average\. This one takes long/); // the test chain is from 2011
       [hex] = paymentsIn(MAGIC, page.sent[0]);
       const old = await run(rows('waiting'));
       const reply = async (ok, why, sig = asNode) => page.cast(sig(replyEvent(MAGIC, await hashOf(hex), ok, why, '')));
@@ -95,7 +96,7 @@ test('wallet.html', { skip: !CHROME && 'no Chrome or Chromium here' }, async (t)
       await reply(true, '');
       await until("/A testnet5 node has it/.test($('sendnote').textContent)");
       await mine();
-      await until("$('waiting').children.length === 0");
+      await until("$('waiting').children.length === 0 && $('pace').hidden");
       const fee = 150 - 1.25 - await run("Number($('value').textContent)");
       assert.ok(fee > 0 && fee < 0.0001, `fee ${fee}`);
       assert.match((await run(rows('rows')))[0], /Sent/);
