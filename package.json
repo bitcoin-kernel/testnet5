@@ -10,6 +10,9 @@
     "bitcoin-kernel-node": "github:bitcoin-kernel/node#gh-pages"
   },
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "test:pages": "node --test test/pages.test.js",
+    "test:core": "node --test test/core-blocks.test.js",
+    "stamp": "node tools/stamp.js"
   }
 }

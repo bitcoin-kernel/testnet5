@@ -516,7 +516,7 @@
   }
   function hearReply(txid, reply) {
     const old = waiting().find((p) => p.txid === txid)?.reply;
-    if (!(old?.at >= reply.at) && !(old?.ok && !reply.ok)) keep(waiting().map((p) => p.txid === txid ? { ...p, reply } : p)); // every relay sends a copy, and a yes stays
+    if (!old || (reply.ok ? !old.ok || reply.at > old.at : !old.ok && reply.at > old.at)) keep(waiting().map((p) => p.txid === txid ? { ...p, reply } : p)); // every relay sends a copy; a yes wins
     draw();
     const now = waiting().find((p) => p.txid === txid)?.reply;
     if (now && now.at !== noted.before && noted.txid === txid && $('sendnote').textContent === noted.text) say(noted.text = replied(now));
