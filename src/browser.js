@@ -50,6 +50,11 @@ const allCached = (db) => new Promise((resolve, reject) => {
   req.onerror = () => reject(req.error);
 });
 
+// Let the tab do other work, then go on. A message, not setTimeout: browsers hold timers back in hidden tabs,
+// to about one a minute.
+const channel = new MessageChannel();
+const turn = () => new Promise((r) => { channel.port1.onmessage = r; channel.port2.postMessage(0); });
+
 export class BrowserNode {
   constructor({ onUpdate = () => {}, log = () => {} } = {}) {
     Object.assign(this, { onUpdate, log });
@@ -145,7 +150,7 @@ export class BrowserNode {
   async #breathe() {
     if (performance.now() - (this.breathed ?? 0) < 200) return;
     this.onUpdate(this);
-    await new Promise((r) => setTimeout(r));
+    await turn();
     this.breathed = performance.now();
   }
 

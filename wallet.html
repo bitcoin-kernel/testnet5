@@ -76,7 +76,7 @@
         <div class="l">Your address</div>
         <div class="code" id="address"></div>
         <div class="row"><button class="main" id="copy">Copy address</button><button id="show">Show backup key</button><button id="another">Add a key</button></div>
-        <div id="backup" hidden><p class="mut" style="margin-top:14px">Anyone with this key can spend the coins. Keep it somewhere safe.</p><div class="code" id="secret"></div></div>
+        <div id="backup" hidden><p class="mut" style="margin-top:14px">Anyone with this key can spend the coins. Keep it somewhere safe. The address uses the key as it is, so a wallet that adjusts Taproot keys (BIP 86, as Bitcoin Core does) shows a different address for it.</p><div class="code" id="secret"></div></div>
         <div class="row" id="pick" style="margin-top:12px" hidden><select id="keys" aria-label="Key"></select></div>
       </div>
       <div class="sec">
@@ -106,7 +106,7 @@
     if (!key) return;
     localStorage.setItem(CHOSEN, key.name);
     const { tb1p, xonly } = ring.info(key.priv);
-    me = { name: key.name, address: tb1p, script: `5120${xonly}` };
+    me = { priv: key.priv, address: tb1p, script: `5120${xonly}` };
     $('address').textContent = tb1p;
     $('backup').hidden = true; $('secret').textContent = ''; $('show').textContent = 'Show backup key';
     $('keys').replaceChildren(...keys.map((k) => new Option(k.name, k.name, false, k.name === key.name)));
@@ -166,12 +166,12 @@
   };
   $('show').onclick = () => {
     const hide = !$('backup').hidden;
-    $('backup').hidden = hide; $('secret').textContent = hide ? '' : ring.get(me.name).priv;
+    $('backup').hidden = hide; $('secret').textContent = hide ? '' : me.priv;
     $('show').textContent = hide ? 'Show backup key' : 'Hide backup key';
   };
 
   try {
-    // pinned to a commit: this code handles the key
+    // this code handles the key: pinned to a commit (it loads the noble library from esm.sh by version)
     ring = await import('https://cdn.jsdelivr.net/gh/melvincarvalho/keyring@4723d2a001d9fe3328995b75514aed3e8752cd3f/keyring.js');
     choose(localStorage.getItem(CHOSEN));
     const { BrowserNode } = await import('./src/browser.js');
