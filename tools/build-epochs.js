@@ -16,16 +16,9 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { joinBlocks } from '../src/epoch-file.js';
 import { TESTNET5 } from '../src/params.js';
+import { rpcBatch } from '../src/core-rpc.js';
 
 const arg = (name, dflt) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : dflt; };
-const RPC = arg('--rpc', 'http://127.0.0.1:18352');
-const COOKIE = arg('--cookie', `${process.env.HOME}/testnet5-rehearsal/data/testnet5/.cookie`);
-const auth = 'Basic ' + Buffer.from((await readFile(COOKIE, 'utf8')).trim()).toString('base64');
-async function rpcBatch(calls) {
-  const r = await fetch(RPC, { method: 'POST', headers: { authorization: auth, 'content-type': 'application/json' },
-    body: JSON.stringify(calls.map(([method, params], id) => ({ jsonrpc: '1.0', id, method, params }))) });
-  return (await r.json()).sort((a, b) => a.id - b.id).map((x) => { if (x.error) throw new Error(x.error.message); return x.result; });
-}
 
 const INTERVAL = 2016;
 const DEPTH = Number(arg('--depth', 100)); // blocks on top before an epoch is sealed, as a listed file never changes

@@ -1,7 +1,7 @@
 {
   "network": "testnet5",
   "interval": 2016,
-  "format": "u32le length + raw block, repeated",
+  "format": "epochs 0 to 2: u32le length + raw block, repeated; later epochs name their own",
   "epochs": [
     {
       "epoch": 0,
