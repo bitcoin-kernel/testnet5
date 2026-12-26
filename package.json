@@ -7,6 +7,7 @@
   "license": "AGPL-3.0-only",
   "dependencies": {
     "@bitcoin-desktop/schema": "github:bitcoin-desktop/schema#gh-pages",
+    "@noble/curves": "1.9.7",
     "bitcoin-kernel-node": "github:bitcoin-kernel/node#gh-pages"
   },
   "scripts": {

@@ -1,38 +1,28 @@
 #!/usr/bin/env node
-// NIP-333 (kind 33333) publisher: the last 12 block headers (80 bytes each, oldest first)
-// as a signed Nostr event with d = n = the network's short name and a `tip` tag. Same event builder, signer and relay
-// pool as bitcoin-desktop/headers and the BLAKE2b publishers, so the events are byte-compatible.
-// A validator first: every header in the window passes the engine's header rules, with the
-// network's own, before anything is signed.
+// Announces the tip on Nostr (NIP-333, kind 33333): the last 12 block headers of a local Bitcoin Core node, signed.
+// A validator first: every header in the window passes the engine's header rules, with the network's own, before
+// anything is signed.
 //
-//   node tools/publish-nip333.js [--once] [--dry-run] [--relays a,b] [--poll 10]
+//   node tools/publish-nip333.js --key <file> [--relays a,b] [--poll 10] [--once] [--dry-run]
 //
-// Key: NOSTR_PRIVKEY, else `git config nostr.privkey` in KEY_REPO (default ~/ideas/knots, the key the
-// other NIP-333 publishers use). Never taken from argv, never printed.
-import { readFile } from 'node:fs/promises';
-import { execFileSync } from 'node:child_process';
+// The key file is described in signer.js; --dry-run needs none and publishes nothing.
 import { loadKernel } from '../src/kernel.js';
 import { rpcBatch } from '../src/core-rpc.js';
 import { NETWORK } from '../src/network.js';
+import { headersEvent } from '../src/nip333.js';
+import { post } from '../src/nostr-tx.js';
+import { signer } from './signer.js';
 
-const HOME = process.env.HOME;
-const HEADERS_REPO = process.env.HEADERS_REPO ?? `${HOME}/remote/github.com/bitcoin-desktop/headers`;
-const KEY_REPO = process.env.KEY_REPO ?? `${HOME}/ideas/knots`;
-const { parsePrivateKey, publicKey, buildHeadersEvent, RelayPool } = await import(`${HEADERS_REPO}/publisher/nostr.js`);
-
-const WIRE = NETWORK.short;
 const HEADERS_COUNT = 12;
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(`--${n}`);
 const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
-const log = (m) => console.log(`[${new Date().toISOString()}] ${WIRE}: ${m}`);
-const fail = (m, code = 1) => { console.error(`[${new Date().toISOString()}] ${WIRE}: FATAL ${m}`); process.exit(code); };
+const log = (m) => console.log(`[${new Date().toISOString()}] ${NETWORK.short}: ${m}`);
+const relays = opt('relays', NETWORK.relays.join(',')).split(',').map((s) => s.trim()), POLL = Number(opt('poll', 10));
 
-let keyInput = process.env.NOSTR_PRIVKEY ?? null;
-if (!keyInput) { try { keyInput = execFileSync('git', ['config', 'nostr.privkey'], { cwd: KEY_REPO }).toString().trim(); } catch {} }
-if (!keyInput && !flag('dry-run')) fail(`no key: set NOSTR_PRIVKEY or git config nostr.privkey in ${KEY_REPO}`);
-const priv = keyInput ? parsePrivateKey(keyInput) : Buffer.alloc(32, 1);
-log(`publishing as ${publicKey(priv)}`);
+if (!opt('key') && !flag('dry-run')) { console.error('a key is needed: --key <file>, or --dry-run'); process.exit(2); }
+const key = flag('dry-run') ? null : signer(opt('key'), NETWORK.tipKey);
+if (key) log(`publishing as ${key.pubkey}`);
 
 const k = await loadKernel(NETWORK);
 
@@ -55,31 +45,24 @@ async function validatedWindow(tip) {
   return { hexes: window.map((_, i) => hexAt.get(start + i)), res, failures, start };
 }
 
-const relays = opt('relays', NETWORK.relays.join(',')).split(',').map((s) => s.trim());
-const pool = flag('dry-run') ? null : new RelayPool(relays, { log });
-if (pool && await pool.connect() === 0) fail('no relays reachable');
-
-let lastPublished = -1, unacked = 0;
+let lastPublished = -1;
 async function tick() {
   const [tip] = await rpcBatch([['getblockcount', []]]);
   if (tip === lastPublished) return;
   const w = await validatedWindow(tip);
-  if (w.failures.length) { log(`NOT publishing tip ${tip}: ${w.failures.join(' ')}`); return; }
-  const passed = w.res.reduce((n, r) => n + r.results.filter((x) => x.ok === true).length, 0);
-  const event = buildHeadersEvent({ network: WIRE, headersHex: w.hexes, tip }, priv);
-  if (flag('dry-run')) {
-    console.log(JSON.stringify({ id: event.id, pubkey: event.pubkey, kind: event.kind, tags: event.tags, content_bytes: event.content.length / 2, tip, start: w.start, rules_passed: passed }, null, 1));
-    lastPublished = tip; return;
+  if (w.failures.length) throw new Error(`NOT publishing tip ${tip}: ${w.failures.join(' ')}`);
+  const passed = w.res.reduce((n, r) => n + r.results.filter((x) => x.ok === true).length, 0), event = headersEvent(NETWORK, w.hexes, tip);
+  if (!key) console.log(JSON.stringify({ ...event, content: `${event.content.length / 2} bytes`, start: w.start, rules_passed: passed }, null, 1));
+  else {
+    const signed = key.sign(event), took = (await Promise.all(relays.map((url) => post(url, signed)))).filter(Boolean).length;
+    if (!took) throw new Error(`no relay took tip ${tip}`);
+    log(`published tip ${tip} (${signed.id.slice(0, 12)}…, ${passed} rules passed): ${took} of ${relays.length} relays took it`);
   }
-  const acks = await pool.publish(event);
-  if (acks > 0) { lastPublished = tip; unacked = 0; log(`published tip ${tip} (${event.id.slice(0, 12)}…, ${passed} rules passed) — ${acks}/${relays.length} relays acked`); }
-  else if (++unacked >= 5) fail('5 consecutive unacked publishes', 3);
-  else log(`publish NOT acked (${unacked} consecutive)`);
+  lastPublished = tip;
 }
 
-if (flag('once')) { await tick(); pool?.close(); process.exit(0); }
-// The first try is allowed to fail too: at boot this can start before the node answers. (Under pm2 a throw
-// here didn't end the process, it left it running and doing nothing.)
-const attempt = () => tick().catch((e) => log(`error: ${e.message}`));
-await attempt();
-setInterval(attempt, Number(opt('poll', 10)) * 1000);
+if (flag('once') || !key) { await tick(); process.exit(0); }
+// After a failure (the node is still starting, no relay answers) it waits longer each time, up to 5 minutes
+for (let wait = POLL; ; await new Promise((r) => setTimeout(r, wait * 1000))) {
+  try { await tick(); wait = POLL; } catch (e) { wait = Math.min(wait * 2, 300); log(`${e.message}; trying again in ${wait} s`); }
+}
