@@ -336,6 +336,7 @@
   const seen = new Set(); // every relay sends its own copy
   let early = []; // heard while blocks are still being checked
   function heard(event) {
+    if (event?.kind === 33333) return node.announced(event); // a new block
     for (const hex of paymentsIn(node.k.params.magic, event)) {
       if (seen.has(hex) || ![...owned.keys()].some((script) => hex.includes(script))) continue;
       if (seen.size > 500) seen.clear();
@@ -461,7 +462,7 @@
   function onUpdate(n) {
     const height = n.chain?.height ?? -1, top = n.target;
     if (height < 0) return;
-    listening ??= NIP333.relays.map((url) => listen(url, heard));
+    listening ??= NIP333.relays.map((url) => listen(url, heard, { also: NIP333.filter ? [NIP333.filter] : [] }));
     if (!n.busy) { const list = early; early = []; list.forEach(judge); }
     if (n.progress != null) $('bar').style.width = `${n.progress * 100}%`;
     $('track').style.visibility = n.busy ? '' : 'hidden';

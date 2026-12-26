@@ -37,8 +37,8 @@ export const post = (url, event, timeoutMs = 10000) => new Promise((resolve) => 
 
 // Listen on one relay for good. Asks again every few minutes, which also shows a connection that died
 // quietly. When connections keep failing it waits longer each time (up to 10 minutes), so a relay that is down or
-// turns us away isn't pestered. -> a function that stops it
-export function listen(url, onEvent, { log = () => {}, again = 300000, first = 5000 } = {}) {
+// turns us away isn't pestered. `also`: more filters to ask for on the same connection. -> a function that stops it
+export function listen(url, onEvent, { log = () => {}, again = 300000, first = 5000, also = [] } = {}) {
   let wait = first, stop = () => {};
   const open = () => {
     let ws, beat, quiet, ended = false;
@@ -54,7 +54,7 @@ export function listen(url, onEvent, { log = () => {}, again = 300000, first = 5
     };
     const ask = () => {
       clearTimeout(quiet); quiet = setTimeout(end, 30000, 'no answer');
-      try { ws.send(JSON.stringify(['REQ', 'pay', { kinds: [KIND], since: Math.floor(Date.now() / 1000) - 600 }])); } catch { end('closed'); }
+      try { ws.send(JSON.stringify(['REQ', 'pay', { kinds: [KIND], since: Math.floor(Date.now() / 1000) - 600 }, ...also])); } catch { end('closed'); }
     };
     quiet = setTimeout(end, 30000, 'no connection');
     try { ws = new WebSocket(url); } catch (e) { return end(e.message); }
