@@ -2,19 +2,23 @@
 
 export const MATURITY = 100; // a block reward can be spent once 100 blocks are on top of it
 
+// The unspent coins of an address: { key: 'txid:vout', value, spendable }. An address is found by name in
+// the chain's index, and its outputs are told apart by their script.
+export function coinsOf(chain, address, scriptPubKey) {
+  const out = [];
+  for (const txid of chain.byAddr.get(address) ?? []) chain.tx(txid).tx.outputs.forEach((o, n) => {
+    const key = `${txid}:${n}`, coin = o.scriptPubKey === scriptPubKey && chain.utxo.get(key);
+    if (coin) out.push({ key, value: o.value, spendable: !coin.coinbase || chain.height - coin.height >= MATURITY });
+  });
+  return out;
+}
+
 // -> { value, spendable, coins, txs, history }. Values in sats. The history is newest first, at most
 // `limit` rows; `delta` is what the transaction added to the address, or took from it.
 export function walletView(chain, address, scriptPubKey, { limit = 50 } = {}) {
   const ids = [...(chain.byAddr.get(address) ?? [])].map((txid) => ({ txid, ...chain.txAt.get(txid) }))
     .sort((a, b) => b.height - a.height || b.index - a.index);
-  let value = 0, spendable = 0, coins = 0;
-  for (const { txid } of ids) chain.tx(txid).tx.outputs.forEach((o, n) => {
-    if (o.scriptPubKey !== scriptPubKey) return;
-    const coin = chain.utxo.get(`${txid}:${n}`);
-    if (!coin) return; // spent
-    value += o.value; coins++;
-    if (!coin.coinbase || chain.height - coin.height >= MATURITY) spendable += o.value;
-  });
+  const coins = coinsOf(chain, address, scriptPubKey), sum = (list) => list.reduce((t, c) => t + c.value, 0);
   const history = ids.slice(0, limit).map(({ txid, height, index }) => {
     const { tx } = chain.tx(txid), coinbase = index === 0;
     let delta = 0;
@@ -25,11 +29,17 @@ export function walletView(chain, address, scriptPubKey, { limit = 50 } = {}) {
     }
     return { txid, height, time: chain.headers[height].time, coinbase, delta, wait: coinbase ? Math.max(0, MATURITY - (chain.height - height)) : 0 };
   });
-  return { value, spendable, coins, txs: ids.length, history };
+  return { value: sum(coins), spendable: sum(coins.filter((c) => c.spendable)), coins: coins.length, txs: ids.length, history };
 }
 
 // sats -> "1.5", exact and without trailing zeros
 export function coinsText(sats) {
   const s = String(Math.abs(sats)).padStart(9, '0'), frac = s.slice(-8).replace(/0+$/, '');
   return (sats < 0 ? '-' : '') + Number(s.slice(0, -8)).toLocaleString('en-US') + (frac ? `.${frac}` : '');
+}
+
+// "1.5" -> sats, or null when it isn't an amount
+export function parseCoins(text) {
+  const m = String(text).trim().replaceAll(',', '').match(/^(\d{1,8})?(?:\.(\d{0,8}))?$/);
+  return m && (m[1] || m[2]) ? Number((m[1] ?? '') + (m[2] ?? '').padEnd(8, '0')) : null;
 }
