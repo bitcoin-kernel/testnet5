@@ -32,8 +32,8 @@ export async function site(chain, { nodeUrl, network = {}, sealed = 50 }) {
   const special = {
     '/src/network.js': () => `export const NETWORK = ${JSON.stringify({ ...NETWORK, node: nodeUrl, files: `${origin}/current/`, tipKey: pubkeyOf(KEY), replyKey: pubkeyOf(KEY), ...network })};`,
     '/src/browser.js': change('src/browser.js', [/https:\/\/cdn\.jsdelivr\.net\/gh\/bitcoin-desktop\/schema@[0-9a-f]{40}/, () => `${origin}/engine`]),
-    '/src/bip54.jsonld': () => { // easy blocks; the rules themselves have their own tests
-      const o = JSON.parse(read('src/bip54.jsonld')), i = o['@graph'].findIndex((n) => n['@id'] === 'btc:testnet5');
+    '/src/testnet5.jsonld': () => { // easy blocks, and the BIP54 rules off: they have their own tests
+      const o = JSON.parse(read('src/testnet5.jsonld')), i = o['@graph'].findIndex((n) => n['@id'] === 'btc:testnet5');
       o['@graph'][i] = { ...chain.k.params, '@id': 'btc:testnet5', '@type': 'btc:NetworkParams', magic: MAGIC, bech32Hrp: 'tb', bip54Height: 1e9 };
       return JSON.stringify(o);
     },

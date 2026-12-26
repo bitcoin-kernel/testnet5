@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createKernel } from '@bitcoin-desktop/schema/codec/kernel.js';
 import { Miner } from '@bitcoin-desktop/schema/codec/mine.js';
-import { loadBip54 } from '../src/kernel.js';
+import { loadOverlays } from '../src/kernel.js';
 import { Chain } from '../src/chain.js';
 import { genesis } from './helpers/regtest.js';
 
@@ -42,7 +42,7 @@ test('our chain and Bitcoin Core give the same verdict on good and bad blocks', 
   Object.assign(chainSchema['@graph'].find((n) => n['@id'] === 'btc:regtest'),
     { difficultyAdjustmentInterval: 144, timewarpFix: true, maxTimewarp: 7200, bip54Height: 1, bip54MaxTxSigops: 2500 });
   const k = createKernel({ core: await load('schema/core.jsonld'), proof: await load('schema/proof.jsonld'), script: await load('schema/script.jsonld'),
-    chain: chainSchema, validate: await load('schema/validate.jsonld'), network: 'btc:regtest', overlays: [await loadBip54()] });
+    chain: chainSchema, validate: await load('schema/validate.jsonld'), network: 'btc:regtest', overlays: await loadOverlays(['bip54']) });
   const { codec } = k, miner = new Miner(codec, k.params), NOW = genesis.header.time + 1000 * 600;
   const chain = new Chain(k); chain.setGenesis(genesis);
   const core = await startCore(NOW);

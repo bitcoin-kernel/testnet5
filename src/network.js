@@ -1,12 +1,12 @@
 // The network that the node, the pages and the tools here run on. Its consensus settings (magic, port, first block,
-// difficulty, rules) are data in the schema: the entry called `id`, in bip54.jsonld. This is the rest. Only programs
+// difficulty) are data in the schema: the entry called `id`, in testnet5.jsonld. This is the rest. Only programs
 // and pages read this file; the modules they share are handed what they need.
 export const NETWORK = {
   id: 'btc:testnet5',
   name: 'testnet5', // what the pages keep in a browser is stored under this name: with another one, keys and payments would seem gone
   short: 'tbtc5', // its coin, and what it is called on Nostr and in file names
   agent: '/bitcoin-kernel-testnet5:0.0.1/', // what the node calls itself, to peers and in attestations
-  bip54: true, // load the BIP54 rules (bip54.js); a network without them must not, or they would apply there too
+  overlays: ['testnet5', 'bip54'], // what it adds to the engine (overlays.js): its own entry, and the BIP54 rules
   page: 'https://bitcoin-kernel.com/testnet5/', // where these pages are, with the list of sealed files (epochs/index.json)
   files: 'https://pub-8cae8bad22cf4f44b22188af9b1c0064.r2.dev/testnet5/', // the newest blocks (current.json), and epochs from 3 on
   faucets: 'https://testnet-5.github.io/#faucets', // our list of them, so that this needs no change when one goes

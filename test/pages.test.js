@@ -209,7 +209,7 @@ test('index.html and dashboard.html', { skip: !CHROME && 'no Chrome or Chromium 
 
 // The same code on a network it has no other file for: only what network.js says is different
 test('index.html on regtest', { skip: !CHROME && 'no Chrome or Chromium here' }, async (t) => {
-  const s = await setup({ id: 'btc:regtest', name: 'regtest', short: 'rbtc', bip54: false }), { page, chain, mine, relay } = s, { run, until } = page;
+  const s = await setup({ id: 'btc:regtest', name: 'regtest', short: 'rbtc', overlays: [] }), { page, chain, mine, relay } = s, { run, until } = page;
   const step = steps(t, page), at = () => until(`/^validated to ${chain.height}; level with the signed tip/.test($('state').textContent)`);
   try {
     await step('checks its blocks, takes new ones, and keeps them under its own name', async () => {

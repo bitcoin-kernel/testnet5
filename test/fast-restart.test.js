@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readdirSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { k, genesis, hash, mine, peer, same } from './helpers/regtest.js';
@@ -100,10 +100,10 @@ test('the fingerprint covers every file the checks use, and changes with each', 
     for (const [, name] of readFileSync(path, 'utf8').matchAll(/(?:from |import\()'([^']+)'/g)) if (!name.startsWith('node:')) look(name.startsWith('.') ? resolve(dirname(path), name) : new URL(import.meta.resolve(name)).pathname);
   };
   for (const f of files.filter((x) => /\/(chain|kernel)\.js$/.test(x))) look(f);
-  assert.ok(seen.size > 8 && files.some((f) => f.endsWith('schema/validate.jsonld')) && files.some((f) => f.endsWith('bip54.jsonld')));
+  assert.ok(seen.size > 8 && files.some((f) => f.endsWith('schema/validate.jsonld')) && readdirSync(new URL('../src', import.meta.url)).filter((f) => f.endsWith('.jsonld')).every((name) => files.some((f) => f.endsWith(`src/${name}`))));
   const id = rulesOf(NETWORK), dir = mkdtempSync(join(tmpdir(), 't5rules-'));
   try {
-    assert.equal(rulesOf(NETWORK), id); assert.notEqual(rulesOf({ ...NETWORK, id: 'btc:other' }), id); assert.notEqual(rulesOf({ ...NETWORK, bip54: false }), id);
+    assert.equal(rulesOf(NETWORK), id); assert.notEqual(rulesOf({ ...NETWORK, id: 'btc:other' }), id); assert.notEqual(rulesOf({ ...NETWORK, overlays: ['testnet5'] }), id);
     for (const [i, f] of files.entries()) { const copy = join(dir, basename(f)); copyFileSync(f, copy); assert.equal(rulesOf(NETWORK, files.with(i, copy)), id); writeFileSync(copy, readFileSync(f, 'utf8') + ' '); assert.notEqual(rulesOf(NETWORK, files.with(i, copy)), id, f); }
   } finally { rmSync(dir, { recursive: true }); }
 });

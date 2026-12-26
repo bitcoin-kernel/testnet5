@@ -19,6 +19,15 @@ test('the schema has the entry that network.js names, with BIP54 from block 1', 
   assert.deepEqual([params.name, params.magic, params.port, params.bip54Height, params.genesisHash], [NETWORK.name, '46495645', 18353, 1, '00000000000008c1637e7d3252dc1c333d4546fd6fff6a474b200d674a91d497']);
   assert.ok(p2p);
   await assert.rejects(loadKernel({ ...NETWORK, id: 'btc:nonet' }), /unknown network/);
+  await assert.rejects(loadKernel({ ...NETWORK, overlays: ['toString'] }), /no overlay called/);
+});
+
+test('testnet5 is data without rules, and BIP54 is rules without a network: each loads without the other', async () => {
+  const ids = (name) => JSON.parse(read(`src/${name}.jsonld`))['@graph'].map((n) => n['@id']);
+  assert.deepEqual(ids('testnet5'), ['btc:testnet5']); assert.ok(ids('bip54').length === 4 && ids('bip54').every((id) => id.startsWith('bip54:rule-')));
+  assert.doesNotMatch(read('src/bip54.js') + read('src/bip54.jsonld'), /testnet5/i);
+  const has = async (network) => JSON.stringify((await loadKernel(network)).schemas.validate).includes('bip54:');
+  assert.equal(await has(NETWORK), true); assert.equal(await has({ ...NETWORK, overlays: ['testnet5'] }), false); assert.equal(await has({ id: 'btc:regtest', overlays: ['bip54'] }), true);
 });
 
 // a wrong one of these goes unnoticed by the code: replies are ignored, a tip never comes, nothing is skipped
@@ -33,7 +42,7 @@ test('the values that nothing else would notice', async () => {
 });
 
 test('a tip counts only when the known key signed it, for this network', async () => {
-  const k = await loadKernel({ id: 'btc:regtest', bip54: false }), headers = mine([genesis], 12, '51').slice(1).map((b) => b.header), KEY = '05'.repeat(32);
+  const k = await loadKernel({ id: 'btc:regtest' }), headers = mine([genesis], 12, '51').slice(1).map((b) => b.header), KEY = '05'.repeat(32);
   const net = { short: 'x', tipKey: pubkeyOf(KEY) }, tags = [['d', 'x'], ['tip', '12']], content = headers.map((h) => k.codec.encodeHex('BlockHeader', h)).join('');
   const good = signEvent({ kind: 33333, tags, content }, KEY), read = (e, n = net) => tipIn(k, verifyNostrEvent, n, e)?.tip ?? null;
   assert.equal(read(good), 12);
@@ -42,7 +51,7 @@ test('a tip counts only when the known key signed it, for this network', async (
 });
 
 test('regtest: its blocks connect, the node says which network it is, and the BIP54 rules are not there', async () => {
-  const k = await loadKernel({ id: 'btc:regtest', bip54: false }), chain = new Chain(k);
+  const k = await loadKernel({ id: 'btc:regtest' }), chain = new Chain(k);
   mine([genesis], 5, '51').forEach((b, i) => (i ? chain.connect(b) : chain.setGenesis(b)));
   const s = statusOf({ chain, net: new Net(k, chain, { peers: [], userAgent: '/me/' }) });
   assert.deepEqual([s.network, s.implementation, s.tip.height], ['regtest', '/me/', 5]);
@@ -51,8 +60,8 @@ test('regtest: its blocks connect, the node says which network it is, and the BI
 });
 
 test('the shared modules name no network of their own', () => {
-  // programs and pages, the testnet5 entry with its rules, and where Bitcoin Core keeps its cookie here
-  const may = ['network.js', 'notice.js', 'node.js', 'status.js', 'check-blocks.js', 'utxo-hash.js', 'wallet-page.js', 'bip54.js', 'core-rpc.js'];
+  // programs and pages, the list of overlays, and where Bitcoin Core keeps its cookie here
+  const may = ['network.js', 'notice.js', 'node.js', 'status.js', 'check-blocks.js', 'utxo-hash.js', 'wallet-page.js', 'overlays.js', 'core-rpc.js'];
   for (const name of readdirSync(new URL('../src', import.meta.url)).filter((n) => n.endsWith('.js') && !may.includes(n))) {
     const code = read(`src/${name}`).split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
     assert.doesNotMatch(code, /testnet5|tbtc5|network\.js'|r2\.dev|wss:/i, name);
