@@ -53,7 +53,8 @@
   button.link{padding:0;border:0;background:none;color:var(--ac2);font-size:14.5px}
   .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
   input,select{min-width:0;padding:12px 15px;border:1px solid var(--bd);border-radius:12px;background:var(--bg);color:var(--fg);font:15px var(--mono)}
-  select{font:600 14px var(--body);padding:8px 12px;max-width:100%}
+  select{font:600 14px var(--body);padding:8px 12px;max-width:50%}
+  h1{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
   .code{font:14px/1.6 var(--mono);overflow-wrap:anywhere;user-select:all}
   .bal{text-align:center;padding:20px 0 6px}
   .big{font:800 clamp(34px,10vw,54px)/1.15 var(--display);letter-spacing:-.05em;margin:2px 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.big span+span{font-size:22px;color:var(--mut);letter-spacing:-.02em}
@@ -61,7 +62,7 @@
   .ask{display:flex;gap:16px;align-items:center;padding:14px 18px;border-radius:18px;background:var(--soft)}.ask div{flex:1}
   .tx{border-top:1px solid var(--bd)}.tx:first-child{border-top:0}
   .tx summary{display:flex;align-items:center;gap:14px;padding:12px 0;cursor:pointer;list-style:none}.tx summary::-webkit-details-marker{display:none}
-  .tx summary div{flex:1;min-width:0}.tx b,.set b{display:block;font-size:15px;font-weight:600}
+  .tx summary div{flex:1;min-width:0}.tx b,.set b{display:block;overflow-wrap:anywhere;font-size:15px;font-weight:600}
   .tx strong{font:700 16px var(--display);font-variant-numeric:tabular-nums}
   .ic{width:38px;height:38px;flex:none;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--fg) 6%,transparent);color:var(--mut)}
   .in .ic{background:color-mix(in srgb,var(--good) 13%,transparent)}.in .ic,.in strong{color:var(--good)}.wait .ic{background:var(--soft)}.wait .ic,.wait strong{color:var(--ac2)}
@@ -106,6 +107,7 @@
 </nav>
 
 <main>
+  <h1>Testnet5 wallet</h1>
   <p class="note" id="sendnote" role="status" hidden></p>
 
   <section data-tab="add" hidden>
@@ -161,7 +163,7 @@
       <div class="code" id="address"></div>
       <button class="main wide" id="copy">Copy address</button>
     </div>
-    <p class="mut" style="text-align:center">Test coins only. A payment shows up once it is in a block, about every 10 minutes.</p>
+    <p class="mut" style="text-align:center">Test coins only. A payment shows up here once it is mined and published.</p>
   </section>
 
   <section data-tab="settings" hidden>
@@ -171,7 +173,7 @@
       <div class="set"><div><b>Backup key</b><small>Whoever has it can spend the coins</small></div><button class="small" id="show">Show</button></div>
       <div class="panel" id="backup" hidden>
         <div id="sure"><b>Can anyone see your screen?</b><p class="mut">Check for people, screen sharing and recordings. Don't take a screenshot: write the key down or keep it in a password manager.</p><div class="row"><button class="small main" id="reveal">Nobody can: show it</button></div></div>
-        <div id="shown" hidden><div class="code" id="secret"></div><p class="mut">The address uses this key as it is. A wallet that adjusts Taproot keys (BIP 86, as Bitcoin Core does) shows a different address for it.</p><div class="row"><button class="small main" id="saved">I have saved it</button><button class="small" id="copykey">Copy</button></div></div>
+        <div id="shown" hidden><div class="code" id="secret"></div><p class="mut">The address uses this key as it is. A wallet that adjusts Taproot keys (BIP 86, as Bitcoin Core does) shows a different address for it.</p><div class="row"><button class="small main" id="saved">I have saved it</button></div></div>
       </div>
       <div class="set"><div><b>Add a key</b><small>A new one, or one you have</small></div><button class="small" id="another">Add</button></div>
     </div>
@@ -205,11 +207,11 @@
   const SETTINGS = 'testnet5-wallet-settings'; // { fast, via, rate, saved: [addresses whose key was backed up] }
   const NODE = 'http://127.0.0.1:3497'; // `node src/node.js --api 3497`
   const BLOCK_10000 = '000000000000001197a0b1f32456b5e51ff3da376b80dd45008e5774b203d427'; // for fast loading
-  let ring, node, me, api, schnorr, plan, all = false, drawn = 0, listed = '';
+  let ring, node, me, api, schnorr, plan, all = false, drawn = 0, listed = '', pause;
   const open = new Set(); // the rows of the activity list that are unfolded
 
   const stored = (key, ok, other) => { try { const v = JSON.parse(localStorage.getItem(key)); return ok(v) ? v : other; } catch { return other; } };
-  const settings = () => ({ fast: false, via: 'nostr', rate: 2, saved: [], ...stored(SETTINGS, (v) => v && typeof v === 'object', {}) });
+  const settings = () => { const s = { fast: false, via: 'nostr', rate: 2, ...stored(SETTINGS, (v) => v && typeof v === 'object', {}) }; return { ...s, saved: Array.isArray(s.saved) ? s.saved : [] }; };
   const set = (change) => localStorage.setItem(SETTINGS, JSON.stringify({ ...settings(), ...change }));
   const say = (text) => { $('sendnote').textContent = text; $('sendnote').hidden = !text; };
   const problem = (id, e) => { $(id).textContent = e?.message ?? ''; $(id).hidden = !e; };
@@ -225,9 +227,12 @@
     for (const a of $('tabs').children) { if (a.hash === `#${tab}`) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
     $('keytitle').textContent = me ? 'Add a key' : 'Your testnet5 wallet';
     if (tab !== 'settings') hideKey();
+    if (tab !== 'add') $('key').value = '';
   }
   const go = (tab) => { if (location.hash !== `#${tab}`) history.pushState(null, '', `#${tab}`); show(); scrollTo(0, 0); };
   addEventListener('hashchange', show);
+  addEventListener('pagehide', hideKey); // or the browser's Back button could bring the page back with the key on it
+  addEventListener('storage', () => { drawSettings(); if (me) draw(); }); // changed in another tab
   document.addEventListener('click', (ev) => { if (ev.target.closest?.('a[href^="#"]')) say(''); });
 
   // ---- keys ----
@@ -345,6 +350,8 @@
       rows.push(['Coins used', fmt(plan.inputs.length)]);
       $('sum').replaceChildren(...rows.map((r) => el('tr', {}, ...r.map((x) => el('td', {}, x)))));
       $('pay').hidden = true; $('confirm').hidden = false; scrollTo(0, 0);
+      // Send now appears where Review payment was: the second half of a double click must not send
+      $('go').disabled = true; clearTimeout(pause); pause = setTimeout(() => { $('go').disabled = false; }, 800);
     } catch (e) { problem('senderr', e); }
   }
 
@@ -361,7 +368,7 @@
       $('go').textContent = 'Sending…';
       const text = await way(p);
       form(); empty(); draw(); go('wallet'); say(text);
-    } catch (e) { form(); problem('senderr', e); }
+    } catch (e) { form(); go('send'); problem('senderr', e); }
     $('go').disabled = $('back').disabled = false; $('go').textContent = 'Send now';
   }
 
@@ -400,11 +407,6 @@
     if (ok) { set({ rate }); $('rate').value = rate; preview(); }
   };
 
-  const copied = (id, text) => async () => {
-    const was = $(id).textContent;
-    try { await navigator.clipboard.writeText(text()); $(id).textContent = 'Copied'; } catch { $(id).textContent = 'Select it and copy'; }
-    setTimeout(() => { $(id).textContent = was; }, 1500);
-  };
   $('pay').onsubmit = (ev) => { ev.preventDefault(); review(); };
   $('pay').oninput = (ev) => { if (ev.target === $('amount')) all = false; problem('senderr'); preview(); };
   $('all').onclick = () => { all = true; problem('senderr'); try { planned(); } catch (e) { all = false; problem('senderr', e); } preview(); };
@@ -415,8 +417,10 @@
   $('import').onsubmit = (ev) => { ev.preventDefault(); try { addKey($('key').value); $('key').value = ''; $('import').hidden = true; } catch (e) { problem('err', e); } };
   $('another').onclick = () => go('add');
   $('keys').onchange = () => choose($('keys').value);
-  $('copy').onclick = copied('copy', () => me.address);
-  $('copykey').onclick = copied('copykey', () => me.priv);
+  $('copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(me.address); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Select it and copy'; }
+    setTimeout(() => { $('copy').textContent = 'Copy address'; }, 1500);
+  };
   $('show').onclick = () => { if ($('backup').hidden) askKey(); else hideKey(); };
   $('backnow').onclick = () => { go('settings'); askKey(); };
   $('reveal').onclick = () => { $('sure').hidden = true; $('secret').textContent = me.priv; $('shown').hidden = false; };
