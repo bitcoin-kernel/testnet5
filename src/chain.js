@@ -42,19 +42,24 @@ export class Chain {
 
   // Validate block (headers, structure, context incl. scripts and BIP54) against the current tip,
   // then connect it. Throws with the failed rules; the chain is unchanged on failure.
-  connect(block) {
+  // scripts: false leaves out the scripts and signatures, and nothing else (see assumevalid in browser.js).
+  connect(block, { scripts = true } = {}) {
     let hash;
-    try { hash = this.#validate(block); } catch (e) { throw Object.assign(e, { invalid: true }); } // a block that breaks a check is no better than one that fails it
+    try { hash = this.#validate(block, scripts); } catch (e) { throw Object.assign(e, { invalid: true }); } // a block that breaks a check is no better than one that fails it
     this.#attach(block, hash);
   }
 
-  #validate(block) {
+  #validate(block, scripts) {
     const k = this.k, height = this.blocks.length;
     const hash = k.codec.blockHash(block.header);
     const window = this.headers.slice(Math.max(0, height - 11), height);
     const hv = k.headers.validateChain([block.header], { startHeight: height, prevContext: window, chainAt: (h) => this.headers[h] })[0];
     const sv = k.blocks.validateBlockStructure(block);
-    const cv = k.blocks.validateBlockContext(block, { height, utxo: this.utxo, mtp: k.headers.medianTimePast(window) });
+    const { interpreter } = k.blocks;
+    let cv;
+    if (!scripts) k.blocks.interpreter = null; // the engine then leaves its scripts rule undecided
+    try { cv = k.blocks.validateBlockContext(block, { height, utxo: this.utxo, mtp: k.headers.medianTimePast(window) }); }
+    finally { k.blocks.interpreter = interpreter; }
     const bad = [...hv.results, ...sv.results, ...cv.results].filter((r) => r.ok === false);
     // The engine also serves nodes with only part of the coin set, so it skips (ok: null) what it can't
     // look up. We hold every coin: one that isn't here doesn't exist or is spent.

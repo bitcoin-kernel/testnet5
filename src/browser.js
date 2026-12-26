@@ -57,8 +57,12 @@ const channel = new MessageChannel();
 const turn = () => new Promise((r) => { channel.port1.onmessage = r; channel.port2.postMessage(0); });
 
 export class BrowserNode {
-  constructor({ onUpdate = () => {}, log = () => {} } = {}) {
-    Object.assign(this, { onUpdate, log });
+  // assumeValid: a block hash. Scripts and signatures up to that block are taken as valid, as in Bitcoin
+  // Core's -assumevalid; every other rule is still checked. If the chain turns out not to contain the
+  // block, everything is checked again from the start, signatures too.
+  constructor({ onUpdate = () => {}, log = () => {}, assumeValid = null } = {}) {
+    Object.assign(this, { onUpdate, log, assumeValid });
+    this.assumedTo = null; // the height of that block, once found
     this.stats = { cached: 0, fromEpochs: 0, epochBytes: 0, validateMs: 0 };
     this.networkTip = null;
   }
@@ -103,10 +107,18 @@ export class BrowserNode {
     }
     // 3. the open epoch, then again every 10 minutes
     await this.tail();
+    if (this.skipping) {
+      this.log('the assumed block is not in this chain: checking everything');
+      Object.assign(this, { assumeValid: null, stats: { cached: 0, fromEpochs: 0, epochBytes: 0, validateMs: 0 } });
+      return this.start();
+    }
     this.busy = false;
     this.onUpdate(this);
     this.timer = setInterval(() => { this.checkTip(); this.tail().then(() => this.onUpdate(this)).catch((e) => this.log(e.message)); }, 600000);
   }
+
+  // signatures are being left out: a block was assumed valid, and we haven't come to it yet
+  get skipping() { return !!this.assumeValid && this.assumedTo === null; }
 
   // The height being worked towards: the furthest one the files or Nostr tell of.
   get target() { return Math.max(this.networkTip ?? 0, this.currentTo ?? 0); }
@@ -162,7 +174,8 @@ export class BrowserNode {
   #connect(blockHex, height) {
     const t0 = performance.now();
     const block = this.k.codec.decode('Block', blockHex);
-    if (height === 0) this.chain.setGenesis(block); else this.chain.connect(block);
+    if (height === 0) this.chain.setGenesis(block); else this.chain.connect(block, { scripts: !this.skipping });
+    if (this.skipping && this.chain.tip === this.assumeValid) this.assumedTo = height;
     this.stats.validateMs += performance.now() - t0;
   }
 
