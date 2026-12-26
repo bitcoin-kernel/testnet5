@@ -33,7 +33,7 @@ async function setup(network) {
     relay.tip = tipEvent(chain, network?.short); await page.cast(relay.tip);
   };
   const close = async () => { await page.close(); files.close(); api.closeAllConnections(); api.close(); };
-  return { chain, net, add, mine, relay, page, nodeUrl, origin: files.origin, close };
+  return { chain, net, add, mine, relay, page, nodeUrl, origin: files.origin, seal: files.seal, close };
 }
 // one step after another on the same page: after a failed one the rest mean nothing
 const steps = (t, page) => {
@@ -178,6 +178,10 @@ test('index.html and dashboard.html', { skip: !CHROME && 'no Chrome or Chromium 
     await step('puts checked blocks back on the next visit, and checks them again on request', async () => {
       await page.reload(); await at(); assert.equal(await run("$('from').textContent"), `${chain.height + 1} / 0`); assert.equal(await run("$('time').textContent"), '0.0 s');
       await run("globalThis.before = true; $('recheck').click()"); await until('!globalThis.before'); await at(); assert.equal(await run("$('from').textContent"), `${chain.height + 1} / 0`);
+    });
+    await step('reads the list again when the newest blocks start after a sealed file it does not know', async () => {
+      s.add(6); s.seal(chain.height - 3); s.relay.tip = tipEvent(chain); // all of it unseen by the open page
+      await page.cast(s.relay.tip); await at(); assert.equal(await run("$('tip').textContent"), chain.tip);
     });
     await step('changes to a branch with more work', async () => {
       const other = new Chain(k); chain.blocks.slice(0, -2).forEach((b, i) => (i ? other.connect(b) : other.setGenesis(b)));

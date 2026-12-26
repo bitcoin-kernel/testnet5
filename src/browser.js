@@ -92,8 +92,22 @@ export class BrowserNode {
       await this.#breathe();
     }
     await this.#save([], h < cached.length ? h : null); // null: another tab may have stored more by now
-    // 2. the sealed epochs we do not have yet, one file each
-    const index = await sealed;
+    // 2. the sealed epochs we do not have yet
+    await this.#sealedFiles(await sealed);
+    // 3. the open epoch, then again every 10 minutes
+    await this.tail();
+    if (this.assumedAway) return this.#startAgain();
+    this.busy = false;
+    this.onUpdate(this);
+    this.timer = setInterval(() => {
+      this.checkTip();
+      this.look();
+    }, 600000);
+    this.#catchUp();
+  }
+
+  // The blocks of the listed epochs that we do not have yet, one file each
+  async #sealedFiles(index) {
     for (const e of index.epochs) {
       if (this.chain.height >= e.to) continue;
       this.log(`epoch ${e.epoch}: blocks ${e.from}..${e.to}, ${(e.bytes / 1e6).toFixed(2)} MB`);
@@ -114,16 +128,6 @@ export class BrowserNode {
       if (this.chain.tip !== e.lastHash) throw new Error(`epoch ${e.epoch} ends at ${this.chain.tip}, the index says ${e.lastHash}`);
       await this.#save(batch);
     }
-    // 3. the open epoch, then again every 10 minutes
-    await this.tail();
-    if (this.assumedAway) return this.#startAgain();
-    this.busy = false;
-    this.onUpdate(this);
-    this.timer = setInterval(() => {
-      this.checkTip();
-      this.look();
-    }, 600000);
-    this.#catchUp();
   }
 
   // Look for new blocks, one look at a time.
@@ -186,7 +190,10 @@ export class BrowserNode {
     const meta = await json(new URL('current.json', this.network.files), { cache: 'no-cache', signal: AbortSignal.timeout(30000) }); // an answer that never comes would hold up every later look
     this.currentTo = meta.to;
     if (meta.to <= this.chain.height) return;
+    // it starts after a sealed file that our list didn't have yet: this page was opened long ago, or loads slowly
+    if (meta.from > this.chain.height + 1) await this.#sealedFiles(await json(new URL('index.json', EPOCHS), { cache: 'no-cache' }));
     if (meta.from > this.chain.height + 1) throw new Error(`current.json starts at ${meta.from}; we are at ${this.chain.height}`);
+    if (meta.to <= this.chain.height) return;
     const { from, blocks } = await this.#newPart(meta) ?? await this.#wholeFile(meta), batch = [];
     if (!blocks) { this.log('current.bin changed under us; trying again later'); return; }
     if (!await this.#rejoin(from, blocks)) return;

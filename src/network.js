@@ -8,6 +8,7 @@ export const NETWORK = {
   coin: 'tBTC5',
   agent: '/bitcoin-kernel-testnet5:0.0.1/', // what the node calls itself, to peers and in attestations
   bip54: true, // load the BIP54 rules (bip54.js); a network without them must not, or they would apply there too
+  page: 'https://bitcoin-kernel.com/testnet5/', // where these pages are, with the list of sealed files (epochs/index.json)
   files: 'https://pub-8cae8bad22cf4f44b22188af9b1c0064.r2.dev/testnet5/', // the newest blocks (current.json), and epochs from 3 on
   node: 'http://127.0.0.1:3497', // the API of a node on one's own computer: `node src/node.js`
   peers: ['lapis.erisian.com.au', 'carmine.libbitcoin.net', 'wormer.libbitcoin.net'],
