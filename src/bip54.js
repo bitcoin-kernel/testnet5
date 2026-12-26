@@ -1,5 +1,5 @@
 // Code half of the BIP54 (consensus cleanup) overlay (data half: bip54.jsonld). A network that uses it sets
-// `bip54Height`, and `maxTimewarp` as below. The checks follow Bitcoin Core PR 35861: ContextualCheckBlockHeader
+// `bip54Height` (without it the rules hold from the first block), and `timewarpFix` with `maxTimewarp` as below. The checks follow Bitcoin Core PR 35861: ContextualCheckBlockHeader
 // (time-negative-interval), ContextualCheckBlock (bad-txns-size, bad-cb-locktime, bad-cb-sequence)
 // and Consensus::CheckSigopsBIP54 (bad-txns-legacy-sigops). BIP54's timewarp rule needs no code:
 // the engine's timewarp check with maxTimewarp 7200 is it.

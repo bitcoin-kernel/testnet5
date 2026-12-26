@@ -10,7 +10,7 @@
 // the same commit as in package-lock.json (test/browser-engine.test.js)
 const ENGINE = 'https://cdn.jsdelivr.net/gh/bitcoin-desktop/schema@0e409c38ce4171ace38e3f508f2200f8f083e803';
 const { createKernel } = await import(`${ENGINE}/codec/kernel.js`);
-const { overlaysOf } = await import('./overlays.js');
+const { complete, overlaysOf } = await import('./overlays.js');
 const { Chain } = await import('./chain.js');
 const { nostrTip, tipIn } = await import('./nip333.js');
 const { splitBlocks } = await import('./epoch-file.js');
@@ -30,7 +30,7 @@ export async function loadKernel(network) {
   const [core, proof, script, chain, validate, overlays] = await Promise.all([
     s('schema/core.jsonld'), s('schema/proof.jsonld'), s('schema/script.jsonld'), s('schema/chain.jsonld'), s('schema/validate.jsonld'),
     overlaysOf(network.overlays, json)]);
-  return createKernel({ core, proof, script, chain, validate, network: network.id, overlays });
+  return complete(createKernel({ core, proof, script, chain, validate, network: network.id, overlays }));
 }
 
 // ---- IndexedDB: height -> raw block hex, and 'checked' -> the last block this browser checked:

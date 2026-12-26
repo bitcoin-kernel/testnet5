@@ -22,12 +22,12 @@ test('the schema has the entry that network.js names, with BIP54 from block 1', 
   await assert.rejects(loadKernel({ ...NETWORK, overlays: ['toString'] }), /no overlay called/);
 });
 
-test('testnet5 is data without rules, and BIP54 is rules without a network: each loads without the other', async () => {
+test('testnet5 is data without rules, and BIP54 is rules without a network; what testnet5 asks for must be there', async () => {
   const ids = (name) => JSON.parse(read(`src/${name}.jsonld`))['@graph'].map((n) => n['@id']);
   assert.deepEqual(ids('testnet5'), ['btc:testnet5']); assert.ok(ids('bip54').length === 4 && ids('bip54').every((id) => id.startsWith('bip54:rule-')));
   assert.doesNotMatch(read('src/bip54.js') + read('src/bip54.jsonld'), /testnet5/i);
   const has = async (network) => JSON.stringify((await loadKernel(network)).schemas.validate).includes('bip54:');
-  assert.equal(await has(NETWORK), true); assert.equal(await has({ ...NETWORK, overlays: ['testnet5'] }), false); assert.equal(await has({ id: 'btc:regtest', overlays: ['bip54'] }), true);
+  assert.equal(await has(NETWORK), true); await assert.rejects(has({ ...NETWORK, overlays: ['testnet5'] }), /has BIP54, but its overlays don't/); assert.equal(await has({ id: 'btc:regtest', overlays: ['bip54'] }), true);
 });
 
 // a wrong one of these goes unnoticed by the code: replies are ignored, a tip never comes, nothing is skipped

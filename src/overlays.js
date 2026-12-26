@@ -13,3 +13,10 @@ export const overlaysOf = (names = [], readJson) => Promise.all(names.map(async 
   const { file, rules = (graph) => ({ graph }) } = ALL[name];
   return rules(await readJson(file));
 }));
+
+// A network that sets when BIP54 starts must also have its rules, or they would be left out without a word.
+export function complete(kernel) {
+  const { params, schemas } = kernel;
+  if (params.bip54Height != null && !schemas.validate['@graph'].some((n) => n.activationParam === 'bip54Height')) throw new Error(`${params.name} has BIP54, but its overlays don't`);
+  return kernel;
+}
