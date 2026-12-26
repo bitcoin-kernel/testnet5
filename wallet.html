@@ -179,7 +179,7 @@
     </div>
     <div class="card">
       <h2>Loading</h2>
-      <div class="set"><label for="fast"><b>Fast loading</b><small>Skips scripts and signatures up to block 10,000, and checks everything else. About 30 seconds instead of 3 minutes. From the next time you open the page.</small></label><input type="checkbox" role="switch" class="sw" id="fast"></div>
+      <div class="set"><label for="fast"><b>Fast loading</b><small>Skips scripts and signatures up to block 10,000, and checks everything else. About 30 seconds instead of 3 minutes. Switch it off to check every signature, from the next time you open the page.</small></label><input type="checkbox" role="switch" class="sw" id="fast"></div>
     </div>
     <div class="card">
       <h2>Sending</h2>
@@ -204,14 +204,14 @@
   const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
   const CHOSEN = 'testnet5-wallet-key'; // the name of the key in use; the keys themselves are in the keyring
   const SENT = 'testnet5-wallet-sent'; // payments signed here and not mined yet: [{ from, txid, hex, to, amount, fee, inputs }]
-  const SETTINGS = 'testnet5-wallet-settings'; // { fast, via, rate, saved: [addresses whose key was backed up] }
+  const SETTINGS = 'testnet5-wallet-settings'; // { full: check every signature, via, rate, saved: [addresses whose key was backed up] }
   const NODE = 'http://127.0.0.1:3497'; // `node src/node.js --api 3497`
   const BLOCK_10000 = '000000000000001197a0b1f32456b5e51ff3da376b80dd45008e5774b203d427'; // for fast loading
   let ring, node, me, api, schnorr, plan, all = false, drawn = 0, listed = '', pause;
   const open = new Set(); // the rows of the activity list that are unfolded
 
   const stored = (key, ok, other) => { try { const v = JSON.parse(localStorage.getItem(key)); return ok(v) ? v : other; } catch { return other; } };
-  const settings = () => { const s = { fast: false, via: 'nostr', rate: 2, ...stored(SETTINGS, (v) => v && typeof v === 'object', {}) }; return { ...s, saved: Array.isArray(s.saved) ? s.saved : [] }; };
+  const settings = () => { const s = { full: false, via: 'nostr', rate: 2, ...stored(SETTINGS, (v) => v && typeof v === 'object', {}) }; return { ...s, saved: Array.isArray(s.saved) ? s.saved : [] }; };
   const set = (change) => localStorage.setItem(SETTINGS, JSON.stringify({ ...settings(), ...change }));
   const say = (text) => { $('sendnote').textContent = text; $('sendnote').hidden = !text; };
   const problem = (id, e) => { $(id).textContent = e?.message ?? ''; $(id).hidden = !e; };
@@ -395,11 +395,11 @@
   // ---- settings ----
   function drawSettings() {
     const s = settings(), own = s.via === 'node';
-    $('fast').checked = s.fast; $('via').value = s.via; $('usual').value = s.rate;
+    $('fast').checked = !s.full; $('via').value = s.via; $('usual').value = s.rate;
     $('viahelp').textContent = own ? 'The one on this computer. The browser may ask to allow that' : 'No node of your own needed. Relays see the payment and your internet address';
     $('route').textContent = `Signed and checked in this tab, then ${own ? 'handed to the node on this computer' : 'passed on through Nostr relays'}.`;
   }
-  $('fast').onchange = () => set({ fast: $('fast').checked });
+  $('fast').onchange = () => set({ full: !$('fast').checked });
   $('via').onchange = () => { set({ via: $('via').value }); drawSettings(); };
   $('usual').onchange = () => {
     const rate = Number($('usual').value), ok = rate >= 1 && rate <= MAX_RATE;
@@ -430,10 +430,10 @@
   function onUpdate(n) {
     const height = n.chain?.height ?? -1, top = n.target;
     if (height < 0) return;
-    if (top) $('bar').style.width = `${Math.min(100, (height / top) * 100)}%`;
+    if (n.progress != null) $('bar').style.width = `${n.progress * 100}%`;
     $('track').style.visibility = n.busy ? '' : 'hidden';
     const assumed = n.busy || n.assumedTo == null ? '' : `, signatures only after ${fmt(n.assumedTo)}`;
-    if (n.busy) status(top ? `Checking ${Math.floor(Math.min(1, height / top) * 100)}%` : 'Checking…', `Checking blocks${n.skipping ? ' without signatures' : ''}: ${fmt(height)}${top ? ` of ${fmt(top)}` : ''}.`);
+    if (n.busy) status(n.progress != null ? `Checking ${Math.floor(n.progress * 100)}%` : 'Checking…', `Checking blocks${n.skipping ? ' without signatures' : ''}: ${fmt(height)}${top ? ` of ${fmt(top)}` : ''}.`);
     else status(`Block ${fmt(height)}`, `Every block checked, up to ${fmt(height)}${assumed}.`, 'ok');
     if (!n.busy || Date.now() - drawn > 2000) draw();
   }
@@ -446,7 +446,7 @@
     ({ schnorr } = await import('https://esm.sh/@noble/curves@1.4.0/secp256k1')); // the one the keyring uses
     api = await import('./src/browser.js');
     // fast loading: wallet.html?assumevalid=<block hash>, or the setting (see BrowserNode); the page says so when it is used
-    const assumeValid = new URLSearchParams(location.search).get('assumevalid')?.toLowerCase() ?? (settings().fast ? BLOCK_10000 : null);
+    const assumeValid = new URLSearchParams(location.search).get('assumevalid')?.toLowerCase() ?? (settings().full ? null : BLOCK_10000);
     node = new api.BrowserNode({ onUpdate, assumeValid, log: (s) => console.log(s) });
     await node.start();
   } catch (e) { status('Stopped', `Stopped: ${e.message}`, 'bad'); say(`Stopped: ${e.message}`); }

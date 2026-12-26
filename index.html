@@ -113,7 +113,7 @@
     $('from').textContent = `${fmt(n.stats.cached)} / ${fmt(n.stats.fromEpochs + (n.stats.fromCurrent ?? 0))}`;
     $('tip').textContent = c.tip;
     const top = n.networkTip;
-    if (n.target) $('bar').style.width = `${Math.min(100, (c.height / n.target) * 100)}%`;
+    if (n.progress != null) $('bar').style.width = `${n.progress * 100}%`;
     $('dot').className = 'dot' + (n.busy ? '' : ' ok');
     $('state').textContent = n.busy ? 'validating…'
       : `validated to ${fmt(c.height)}` + (top ? (top > c.height ? `; Nostr says the network is at ${fmt(top)} (${fmt(top - c.height)} newer, in the next file update)`
