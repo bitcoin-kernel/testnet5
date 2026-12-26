@@ -70,6 +70,7 @@ export class BrowserNode {
     this.busy = true;
     // the network's tip, from the NIP-333 headers event on Nostr relays
     this.checkTip();
+    json(new URL('current.json', CURRENT)).then((m) => { this.currentTo ??= m.to; }, () => {}); // how far the files go
     // 1. the local copy, each block validated again
     const cached = this.db ? await allCached(this.db) : [];
     let h = 0;
@@ -106,6 +107,9 @@ export class BrowserNode {
     this.onUpdate(this);
     this.timer = setInterval(() => { this.checkTip(); this.tail().then(() => this.onUpdate(this)).catch((e) => this.log(e.message)); }, 600000);
   }
+
+  // The height being worked towards: the furthest one the files or Nostr tell of.
+  get target() { return Math.max(this.networkTip ?? 0, this.currentTo ?? 0); }
 
   // Ask the relays for the signed tbtc5 headers event; it counts only once checked (signature, author, PoW, links).
   async checkTip() {
