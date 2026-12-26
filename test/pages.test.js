@@ -70,10 +70,11 @@ test('wallet.html', { skip: !CHROME && 'no Chrome or Chromium here' }, async (t)
 
     await step('coins show once a block has them, as soon as it is announced', async () => {
       await until("!$('review').disabled");
-      assert.equal(await run("$('none').querySelector('a').href"), NETWORK.faucets);
+      assert.ok(await run(shown('needcoins')));
+      assert.deepEqual(await run("[...document.querySelectorAll('.faucets')].map((a) => a.href)"), [NETWORK.faucets, NETWORK.faucets]);
       await mine(3, { scriptPubKey: toScript(await run("$('address').textContent")) }); await mine(100);
       await until("$('value').textContent === '150' && $('detail').textContent === ''");
-      assert.equal(await run("$('rows').children.length"), 3); assert.equal(await run("$('none').querySelector('a')"), null);
+      assert.equal(await run("$('rows').children.length"), 3); assert.ok(!await run(shown('needcoins')));
       const [txid, href, rel] = await run("[$('rows').querySelector('.code').textContent, $('rows').querySelector('a').href, $('rows').querySelector('a').rel]"); assert.equal(href, NETWORK.explorer + txid); assert.match(rel, /noreferrer/);
     });
 
