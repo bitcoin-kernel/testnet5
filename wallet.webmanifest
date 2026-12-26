@@ -1,0 +1,15 @@
+{
+  "name": "Testnet5 wallet",
+  "short_name": "Testnet5",
+  "description": "Receive and send testnet5 coins. It checks the whole chain itself. Test coins only.",
+  "start_url": "wallet.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f8f3",
+  "theme_color": "#f7f8f3",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
