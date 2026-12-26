@@ -52,8 +52,9 @@ export const requestText = (address, sats) => `bitcoin:${address}${sats ? `?amou
 export function parseRequest(text) {
   const m = String(text).trim().match(/^bitcoin:([a-z0-9]{14,100})(?:\?(.*))?$/i);
   if (!m) return null;
-  const params = new URLSearchParams(m[2] ?? ''), amount = params.get('amount');
-  if ([...params.keys()].some((name) => name.startsWith('req-'))) return null; // something it requires, and we don't know
-  if (amount !== null && !/^\d{1,8}(\.\d{1,8})?$/.test(amount)) return null;
-  return { to: /^TB1/.test(m[1]) ? m[1].toLowerCase() : m[1], sats: amount === null ? null : parseCoins(amount) };
+  const params = [...new URLSearchParams(m[2] ?? '')].map(([name, value]) => [name.toLowerCase(), value]);
+  const [amount = null, ...more] = params.filter(([name]) => name === 'amount').map(([, value]) => value);
+  if (more.length || params.some(([name]) => name.startsWith('req-'))) return null; // something it requires, and we don't know
+  if (amount !== null && !/^(\d{1,8}\.?|\d{0,8}\.\d{1,8})$/.test(amount)) return null;
+  return { to: /^TB1/.test(m[1]) ? m[1].toLowerCase() : m[1], sats: amount === null ? null : parseCoins(amount.replace(/^\./, '0.').replace(/\.$/, '')) };
 }

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { k, genesis, hash, miner, mine } from './helpers/regtest.js';
 import { Chain } from '../src/chain.js';
-import { walletView, coinsText, requestText, parseRequest, MATURITY } from '../src/wallet.js';
+import { walletView, coinsText, parseCoins, requestText, parseRequest, MATURITY } from '../src/wallet.js';
 
 const REWARD = 50e8;
 // these scripts have no address, so the chain here uses the script itself as one
@@ -71,5 +71,9 @@ test('payment requests: written and read back, and nothing half understood', () 
   assert.equal(requestText(a, 40000000), `bitcoin:${a}?amount=0.4`); assert.equal(requestText(a, null), `bitcoin:${a}`);
   for (const sats of [1, 40000000, 123456789012, 2099999999999999, null]) assert.deepEqual(parseRequest(requestText(a, sats)), { to: a, sats });
   assert.deepEqual(parseRequest(`BITCOIN:${a.toUpperCase()}?amount=1.50&label=Rent%20%26%20more`), { to: a, sats: 150000000 });
-  for (const bad of ['', a, 'send', `bitcoin:${a}?amount=1,5`, `bitcoin:${a}?amount=-1`, `bitcoin:${a}?amount=1e3`, `bitcoin:${a}?amount=`, `bitcoin:${a}?amount=0.123456789`, `bitcoin:${a}?req-pin=1`, 'bitcoin:?amount=1', `javascript:${a}`, `bitcoin:${a}<b>`]) assert.equal(parseRequest(bad), null, bad);
+  assert.equal(parseCoins(coinsText(123400000000).replaceAll(',', '')), 123400000000); // how the page fills in the form
+  for (const [amount, sats] of [['.5', 5e7], ['1.', 1e8], ['1000', 1e11]]) assert.equal(parseRequest(`bitcoin:${a}?amount=${amount}`).sats, sats);
+  assert.equal(parseRequest(`BITCOIN:${a.toUpperCase()}?AMOUNT=2`).sats, 2e8);
+  assert.equal(parseRequest(`bitcoin:${a}?label=A%26amount%3D5&amount=1`).sats, 1e8);
+  for (const bad of ['', a, `bitcoin:${a}?amount=1&amount=2`, `bitcoin:${a}?amount=.`, 'send', `bitcoin:${a}?amount=1,5`, `bitcoin:${a}?amount=-1`, `bitcoin:${a}?amount=1e3`, `bitcoin:${a}?amount=`, `bitcoin:${a}?amount=0.123456789`, `bitcoin:${a}?req-pin=1`, 'bitcoin:?amount=1', `javascript:${a}`, `bitcoin:${a}<b>`]) assert.equal(parseRequest(bad), null, bad);
 });
