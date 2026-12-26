@@ -22,13 +22,15 @@ export function walletView(chain, address, scriptPubKey, { limit = 50 } = {}) {
   const history = ids.slice(0, limit).map(({ txid, height, index }) => {
     const { tx } = chain.tx(txid), coinbase = index === 0;
     let delta = 0;
+    const paidBy = new Set();
     for (const o of tx.outputs) if (o.scriptPubKey === scriptPubKey) delta += o.value;
     if (!coinbase) for (const { prevout } of tx.inputs) {
       const from = chain.tx(prevout.txid).tx.outputs[prevout.vout];
       if (from.scriptPubKey === scriptPubKey) delta -= from.value;
+      paidBy.add(chain.addressOf(from.scriptPubKey));
     }
-    const to = delta < 0 ? tx.outputs.filter((o) => o.scriptPubKey !== scriptPubKey).map((o) => chain.addressOf(o.scriptPubKey)).filter(Boolean) : []; // who was paid
-    return { txid, height, time: chain.headers[height].time, coinbase, delta, to, wait: coinbase ? Math.max(0, MATURITY - (chain.height - height)) : 0 };
+    const others = delta < 0 ? tx.outputs.filter((o) => o.scriptPubKey !== scriptPubKey).map((o) => chain.addressOf(o.scriptPubKey)) : [...paidBy]; // who was paid, or who paid
+    return { txid, height, time: chain.headers[height].time, coinbase, delta, others, wait: coinbase ? Math.max(0, MATURITY - (chain.height - height)) : 0 };
   });
   return { value: sum(coins), spendable: sum(coins.filter((c) => c.spendable)), coins: coins.length, txs: ids.length, history };
 }

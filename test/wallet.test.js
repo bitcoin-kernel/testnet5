@@ -38,6 +38,7 @@ test('a spend shows what left, with the change counted back in, and a reorg undo
   assert.deepEqual([v.value, v.spendable, v.coins, v.txs], [20e8, 20e8, 1, 2]);
   assert.deepEqual(v.history.map((h) => [h.height, h.delta, h.coinbase]), [[102, 20e8 - REWARD, false], [1, REWARD, true]]);
   assert.equal(v.history.reduce((s, h) => s + h.delta, 0), v.value);
+  assert.deepEqual([v.history[0].others.length, v.history[1].others], [1, []]); // who was paid; a block reward comes from nobody
   assert.equal(view(c, OTHER, { limit: 1e9 }).history[0].delta, 30e8 - 1000);
   c.truncate(101);
   assert.deepEqual([view(c).value, view(c).txs], [REWARD, 1]);
