@@ -12,16 +12,16 @@
   <!-- warm paper, a soft green glow top right -->
   <rect width="1200" height="630" fill="#f7f8f3"/>
   <circle cx="1060" cy="70" r="380" fill="url(#glow)"/>
-  <rect width="1200" height="8" fill="#ed7c2c"/>
+  <rect width="1200" height="8" fill="#6aeb33"/>
 
   <!-- brand + eyebrow -->
   <text x="80" y="94" font-size="30" font-weight="700" fill="#17211b" letter-spacing="-1">bitcoin<tspan fill="#ed7c2c">·</tspan>kernel</text>
-  <text x="80" y="150" font-family="DejaVu Sans Mono, monospace" font-size="17" font-weight="700" fill="#b95216" letter-spacing="3">TESTNET5 WALLET</text>
+  <text x="80" y="150" font-family="DejaVu Sans Mono, monospace" font-size="17" font-weight="700" fill="#25700a" letter-spacing="3">TESTNET5 WALLET</text>
 
   <!-- headline -->
   <text x="76" y="246" font-size="56" font-weight="700" fill="#17211b" letter-spacing="-2.4">A wallet that</text>
-  <text x="76" y="312" font-size="56" font-weight="700" fill="#17211b" letter-spacing="-2.4">checks <tspan fill="#c2590f">every block.</tspan></text>
-  <path d="M 300 328 C 390 322 530 322 650 326" fill="none" stroke="#ed7c2c" stroke-width="4" stroke-linecap="round" opacity="0.65"/>
+  <text x="76" y="312" font-size="56" font-weight="700" fill="#17211b" letter-spacing="-2.4">checks <tspan fill="#2c850c">every block.</tspan></text>
+  <path d="M 300 328 C 390 322 530 322 650 326" fill="none" stroke="#6aeb33" stroke-width="4" stroke-linecap="round" opacity="0.9"/>
 
   <!-- supporting lines -->
   <text x="80" y="402" font-size="23" fill="#5d685f">Runs in your browser tab, with nothing to install.</text>
@@ -35,8 +35,8 @@
     <text x="268" y="514" text-anchor="middle" fill="#17211b">send</text>
     <rect x="330" y="486" width="126" height="44" rx="22" fill="#ffffff" stroke="#dde3da"/>
     <text x="393" y="514" text-anchor="middle" fill="#17211b">Taproot</text>
-    <rect x="470" y="486" width="204" height="44" rx="22" fill="#fff0e3" stroke="#ed7c2c"/>
-    <text x="572" y="514" text-anchor="middle" fill="#b95216">test coins only</text>
+    <rect x="470" y="486" width="204" height="44" rx="22" fill="#6aeb33" stroke="#6aeb33"/>
+    <text x="572" y="514" text-anchor="middle" fill="#17211b">test coins only</text>
   </g>
   <text x="80" y="582" font-family="DejaVu Sans Mono, monospace" font-size="19" fill="#5d685f">bitcoin-kernel.com/testnet5/wallet.html</text>
 
