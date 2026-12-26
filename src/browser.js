@@ -4,7 +4,7 @@
 // so a reload downloads nothing: it validates the local copy again, or with `quick` only what is new.
 //
 // Blocks after the last sealed file come the same way, as one "current" file on our R2 bucket, checked
-// again every 10 minutes. Other people's servers are asked at most once per page load, and only for the
+// again every 10 minutes; once we have most of it, only its new end is fetched. Other people's servers are asked at most once per page load, and only for the
 // network height. Blocks are never fetched one by one. The network height comes from Nostr: the signed
 // NIP-333 headers event for tbtc5, checked in the tab (src/nip333.js). No Bitcoin server is asked at all.
 // the same commit as in package-lock.json (test/browser-engine.test.js)
@@ -69,6 +69,7 @@ export class BrowserNode {
     Object.assign(this, { onUpdate, log, quick, leftOut: null, assumeValid: /^[0-9a-f]{64}$/.test(assumeValid ?? '') ? assumeValid : null });
     this.stats = { cached: 0, fromEpochs: 0, epochBytes: 0, bytes: 0, validateMs: 0 };
     this.networkTip = null;
+    this.sizes = []; // height -> the block's size in bytes
   }
 
   async start() {
@@ -163,13 +164,11 @@ export class BrowserNode {
     this.currentTo = meta.to;
     if (meta.to <= this.chain.height) return;
     if (meta.from > this.chain.height + 1) throw new Error(`current.json starts at ${meta.from}; we are at ${this.chain.height}`);
-    const buf = new Uint8Array(await (await fetch(new URL(meta.file, CURRENT), { cache: 'no-cache' })).arrayBuffer());
-    const digest = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', buf)));
-    if (digest !== meta.sha256) { this.log('current.bin changed under us; trying again later'); return; }
-    const blocks = splitBlocks(buf, this.k.params.magic).map(hex), batch = [];
-    if (!await this.#rejoin(meta.from, blocks)) return;
-    for (let i = this.chain.height + 1 - meta.from; i < blocks.length; i++) {
-      const height = meta.from + i;
+    const { from, blocks } = await this.#newPart(meta) ?? await this.#wholeFile(meta), batch = [];
+    if (!blocks) { this.log('current.bin changed under us; trying again later'); return; }
+    if (!await this.#rejoin(from, blocks)) return;
+    for (let i = this.chain.height + 1 - from; i < blocks.length; i++) {
+      const height = from + i;
       this.#connect(blocks[i], height);
       this.stats.fromCurrent = (this.stats.fromCurrent ?? 0) + 1;
       batch.push([height, blocks[i]]);
@@ -177,6 +176,27 @@ export class BrowserNode {
     }
     await this.#save(batch);
     this.log(`current: validated to ${this.chain.height}`);
+  }
+
+  async #wholeFile(meta) {
+    const buf = new Uint8Array(await (await fetch(new URL(meta.file, CURRENT), { cache: 'no-cache' })).arrayBuffer());
+    const digest = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', buf)));
+    return digest === meta.sha256 ? { from: meta.from, blocks: splitBlocks(buf, this.k.params.magic).map(hex) } : {};
+  }
+
+  // Only the end of the file, from our own tip on: the file is tens of MB, a new block often a few kB. null when
+  // that part doesn't start with our tip (the network switched branches) or isn't what was asked for.
+  async #newPart(meta) {
+    const { height, tip } = this.chain, { codec, params } = this.k;
+    let at = 0; // where our tip starts; before each block is its length, in 4 bytes
+    for (let h = meta.from; h < height; h++) at += 4 + this.sizes[h];
+    if (height < meta.from || !(at < meta.bytes)) return null;
+    try {
+      const r = await fetch(new URL(meta.file, CURRENT), { cache: 'no-store', headers: { Range: `bytes=${at}-${meta.bytes - 1}` } });
+      if (r.status !== 206) { r.body?.cancel(); return null; }
+      const blocks = splitBlocks(new Uint8Array(await r.arrayBuffer()), params.magic).map(hex);
+      return blocks.length === meta.to - height + 1 && codec.blockHash(codec.decode('BlockHeader', blocks[0].slice(0, 160))) === tip ? { from: height, blocks } : null;
+    } catch { return null; }
   }
 
   // Hand the tab back a few times a second while blocks are checked, so the page can draw and take clicks.
@@ -196,6 +216,7 @@ export class BrowserNode {
     // ten more blocks than ours: enough to outweigh them, few enough not to hold up the tab
     const { switched, error } = this.chain.reorg(fork, blocks.slice(fork + 1 - from, ours + 11 - from).map((b) => codec.decode('Block', b)));
     if (!switched) { if (error) throw error; return false; }
+    for (let h = fork + 1; h <= this.chain.height; h++) this.sizes[h] = blocks[h - from].length / 2;
     this.log(`reorg: our blocks from ${fork + 1} to ${ours} were replaced`);
     await this.#save(blocks.slice(fork + 1 - from, this.chain.height + 1 - from).map((b, i) => [fork + 1 + i, b]), fork + 1);
     return true;
@@ -210,7 +231,7 @@ export class BrowserNode {
       for (let h = 0; h <= checked.height; h++) {
         const block = this.k.codec.decode('Block', cached[h]);
         if (h === 0) this.chain.setGenesis(block); else this.chain.restore(block);
-        this.stats.bytes += cached[h].length / 2;
+        this.stats.bytes += this.sizes[h] = cached[h].length / 2;
         await this.#breathe();
       }
       if (this.chain.tip !== checked.hash) throw new Error(`they end at ${this.chain.tip}`);
@@ -247,7 +268,7 @@ export class BrowserNode {
     const block = this.k.codec.decode('Block', blockHex);
     if (this.skipping) this.leftOut = this.assumeValid;
     if (height === 0) this.chain.setGenesis(block); else this.chain.connect(block, { scripts: !this.skipping });
-    this.stats.bytes += blockHex.length / 2;
+    this.stats.bytes += this.sizes[height] = blockHex.length / 2;
     this.stats.validateMs += performance.now() - t0;
   }
 
