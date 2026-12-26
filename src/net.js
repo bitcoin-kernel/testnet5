@@ -184,7 +184,7 @@ export class Net {
       this.lastSync = { at: Date.now(), height: this.chain.height }; // for GET /status
     } finally {
       if (this.chain.tip !== tip) this.recheck(); // also when a later block failed: the chain moved
-      disk(() => this.store?.sync());
+      disk(() => { this.store?.sync(); this.store?.noteChecked(this.chain); });
     }
   }
 
