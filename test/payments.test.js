@@ -19,7 +19,7 @@ const NET = { name: 'anynet', node: 'http://node', relays: ['a', 'b', 'c'], repl
 // a store with one payment waiting, and what works on it
 function setup() {
   const store = walletStore(memory(), 'anynet'); store.keepSent([{ txid: 'other' }, { txid: 't1', hex: HEX }]);
-  return { store, reply: () => store.sent()[1].reply, pay: payments({ store, network: NET, magic: M, schnorr, verify: verifyNostrEvent }) };
+  return { store, reply: () => store.sent()[1].reply, pay: payments({ store, network: NET, magic: () => M, schnorr, verify: verifyNostrEvent }) };
 }
 const replyOf = async (ok, why, at = now, hex = HEX) => signEvent(replyEvent(M, await hashOf(hex), ok, why, '', at), KEY);
 

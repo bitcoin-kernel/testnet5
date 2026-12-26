@@ -311,7 +311,6 @@ function status(short, text, cls = '') { $('short').textContent = short; $('stat
 function onUpdate(n) {
   const height = n.chain?.height ?? -1, top = n.target;
   if (height < 0) return;
-  pay ??= payments({ store, network: NETWORK, magic: n.k.params.magic, schnorr, verify: api.verifyNostrEvent });
   listening ??= NETWORK.relays.map((url) => listen(url, heard, { also: [tipFilter(NETWORK), ...(NETWORK.replyKey ? [{ kinds: [REPLY_KIND], authors: [NETWORK.replyKey], since: Math.floor(Date.now() / 1000) - 300 }] : [])] }));
   if (!n.busy) { const list = early; early = []; list.forEach(judge); noticeMined(n.chain); }
   if (n.progress != null) $('bar').style.width = `${n.progress * 100}%`;
@@ -333,6 +332,7 @@ try {
   // fast loading: wallet.html?assumevalid=<block hash>, or the setting (see BrowserNode); the page says so when it is used
   const assumeValid = new URLSearchParams(location.search).get('assumevalid')?.toLowerCase() ?? (settings().full ? null : NETWORK.assumeValid);
   node = new api.BrowserNode({ network: NETWORK, onUpdate, assumeValid, quick: true, log: (s) => console.log(s) });
+  pay = payments({ store, network: NETWORK, magic: () => node.k.params.magic, schnorr, verify: api.verifyNostrEvent });
   $('recheck').disabled = false;
   await node.start();
 } catch (e) { status('Stopped', `Stopped: ${e.message}`, 'bad'); say(`Stopped: ${e.message}`); }

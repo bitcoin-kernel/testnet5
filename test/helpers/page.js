@@ -61,10 +61,14 @@ const STAND_IN = `{ const open = new Map(); let n = 0;
   globalThis.WebSocket = class { constructor(url) { this.n = ++n; open.set(this.n, this); setTimeout(() => this.onopen?.()); } send(text) { toRelay(JSON.stringify([this.n, text])); } close() { open.delete(this.n); } };
   globalThis.fromRelay = (n, message) => open.get(n)?.onmessage?.({ data: JSON.stringify(message) }); }`;
 
+// does an event match one of the filters, as a relay would judge it
+const asked = (filters, e) => filters.some((f) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey))
+  && Object.entries(f).every(([name, values]) => name[0] !== '#' || e.tags.some(([t, v]) => t === name[1] && values.includes(v))));
+
 // relay: { tip: the event to answer with, take: whether it takes payments }; the events taken are in `sent`
 export async function browser(relay) {
   const data = fileURLToPath(new URL('data/', ROOT)); mkdirSync(data, { recursive: true }); // not in the temporary folder: a snap's Chrome has its own
-  const profile = mkdtempSync(`${data}pages-`), errors = [], sent = [], subs = new Set();
+  const profile = mkdtempSync(`${data}pages-`), errors = [], sent = [], subs = new Map(); // connection -> the filters of its subscription
   const child = spawn(CHROME, ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--no-first-run', '--disable-gpu', '--window-size=760,900',
     '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE cdn.jsdelivr.net, EXCLUDE esm.sh', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const gone = new Promise((r) => child.on('exit', r));
@@ -77,10 +81,10 @@ export async function browser(relay) {
     const call = (method, params = {}) => new Promise((resolve, reject) => { calls.set(++id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params, sessionId: session })); });
     quit = () => { session = undefined; call('Browser.close').catch(() => {}); };
     const say = (n, message) => call('Runtime.evaluate', { expression: `fromRelay(${n}, ${JSON.stringify(message)})` }).catch(() => {});
-    const cast = (event) => Promise.all([...subs].map((n) => say(n, ['EVENT', 'pay', event])));
+    const cast = (event) => Promise.all([...subs].filter(([, filters]) => asked(filters, event)).map(([n]) => say(n, ['EVENT', 'pay', event])));
     const heard = ([n, text]) => {
-      const [what, x] = JSON.parse(text);
-      if (what === 'REQ') { if (x === 'pay') subs.add(n); if (relay.tip) say(n, ['EVENT', x, relay.tip]); say(n, ['EOSE', x]); }
+      const [what, x, ...filters] = JSON.parse(text);
+      if (what === 'REQ') { if (x === 'pay') subs.set(n, filters); if (relay.tip && asked(filters, relay.tip)) say(n, ['EVENT', x, relay.tip]); say(n, ['EOSE', x]); }
       if (what === 'EVENT') { if (relay.take) { sent.push(x); cast(x); } say(n, ['OK', x.id, relay.take, '']); }
     };
     ws.onmessage = ({ data }) => {

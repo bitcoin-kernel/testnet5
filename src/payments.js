@@ -4,7 +4,7 @@
 import { paymentEvent, post, hashOf, replyIn } from './nostr-tx.js';
 import { paymentTo } from './send.js';
 
-// network: what network.js has (name, relays, node, replyKey). magic: the network's, as hex. verify: checks a Nostr event's signature
+// network: what network.js has (name, relays, node, replyKey). magic(): the network's, as hex; the engine that knows it may still be loading. verify: checks a Nostr event's signature
 export function payments({ store, network: { name, relays, node, replyKey }, magic, schnorr, verify }) {
   const replied = ({ ok, why }) => ok ? `A ${name} node has it. It is done once it is mined.`
     : `A ${name} node refused it: ${why}. To try again, open it below and press Send again: making a new payment could pay twice.`;
@@ -18,7 +18,7 @@ export function payments({ store, network: { name, relays, node, replyKey }, mag
 
   // An event that may be a node's reply to a payment sent here. -> that payment's txid, or null
   async function answered(event) {
-    const r = replyIn(magic, replyKey, event), sent = r ? store.sent().filter((p) => typeof p?.hex === 'string') : [];
+    const r = replyIn(magic(), replyKey, event), sent = r ? store.sent().filter((p) => typeof p?.hex === 'string') : [];
     const txid = sent[(await Promise.all(sent.map((p) => hashOf(p.hex)))).indexOf(r?.hash)]?.txid;
     if (!txid || !verify(event)) return null;
     keepReply(txid, { ok: r.ok, why: r.why, at: r.at });
@@ -28,7 +28,7 @@ export function payments({ store, network: { name, relays, node, replyKey }, mag
   // Give a signed payment to the Nostr relays, for a node that listens there. A relay's yes doesn't say that a node
   // has it: only a block does. -> { text: what to tell the person, before: when the last reply came until now }
   async function overNostr({ txid, hex }) {
-    const before = replyTo(txid)?.at, event = await paymentEvent(magic, hex, schnorr);
+    const before = replyTo(txid)?.at, event = await paymentEvent(magic(), hex, schnorr);
     const took = (await Promise.all(relays.map((url) => post(url, event)))).filter(Boolean).length;
     const reply = replyTo(txid); // it can be here before the slowest relay
     const text = reply && reply.at !== before ? replied(reply) : took ? `Handed to ${took} of ${relays.length} Nostr relays, for a ${name} node to pass on. If it isn't mined within an hour, open it below and send it again.`

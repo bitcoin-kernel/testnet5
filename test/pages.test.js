@@ -117,6 +117,16 @@ test('wallet.html', { skip: !CHROME && 'no Chrome or Chromium here' }, async (t)
       await mine(); await until("$('waiting').children.length === 0");
     });
 
+    await step('a waiting payment can be sent again when nothing new can be downloaded', async () => {
+      await pay('0.5'); page.sent.length = 0;
+      await page.call('Network.enable'); await page.call('Network.setBlockedURLs', { urls: ['*/epochs/*', '*/current/*'] });
+      await page.reload(); await until("/^Stopped: /.test($('sendnote').textContent)");
+      await run("dispatchEvent(new StorageEvent('storage'))"); await until("$('waiting').children.length === 1");
+      await press('Send again'); await until("/Handed to 3 of 3/.test($('sendnote').textContent)"); assert.equal(page.sent.length, 3);
+      await page.call('Network.setBlockedURLs', { urls: [] }); await page.call('Network.disable');
+      await page.reload(); await until("$('waiting').children.length === 1 && !$('review').disabled"); await press('Forget');
+    });
+
     await step('no relay takes it: said, kept, and its coins are free again when forgotten', async () => {
       relay.take = false; await pay('0.5'); relay.take = true;
       assert.match(await note(), /No Nostr relay/); assert.equal(await run("$('waiting').children.length"), 1);
