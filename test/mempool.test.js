@@ -19,6 +19,17 @@ test('recheck ends and keeps only what is still spendable', () => {
   assert.deepEqual([...net.mempool.keys()], ['t1', 't2']);
 });
 
+test('broadcast: an error without peers; a transaction already in the pool goes out again; a rival is refused', () => {
+  const chain = { utxo: new Map([['a:0', coin(100)]]) }, out = [];
+  const net = new Net({ ...k, codec: { txid: (t) => t.id } }, chain, { peers: [], log: () => {} });
+  const one = { id: 't1', ...tx('a', 90) };
+  assert.throws(() => net.broadcast(one), /no peers/); assert.equal(net.mempool.size, 0);
+  net.peers.set('p', { send: (cmd, t) => out.push(`${cmd} ${t.id}`) });
+  assert.equal(net.broadcast(one), 't1'); assert.equal(net.broadcast(one), 't1');
+  assert.deepEqual(out, ['tx t1', 'tx t1']);
+  assert.throws(() => net.broadcast({ id: 't2', ...tx('a', 80) }), /conflicts/);
+});
+
 test('recheck keeps the first of two spends of one coin', () => {
   const chain = { utxo: new Map([['a:0', coin(100)]]) };
   const net = new Net(k, chain, { peers: [], log: () => {} });

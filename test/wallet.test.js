@@ -16,7 +16,7 @@ const view = (c, spk = MINE, o) => walletView(c, spk, spk, o);
 function spendAt(base, keep) {
   const prev = base.at(-1), txid = k.codec.txid(base[1].transactions[0]);
   const tx = { version: 2, inputs: [{ prevout: { txid, vout: 0 }, scriptSig: '', sequence: 0xffffffff }],
-    outputs: [{ value: keep, scriptPubKey: MINE }, { value: REWARD - keep - 1000, scriptPubKey: OTHER }], locktime: 0 };
+    outputs: [{ value: keep, scriptPubKey: MINE }, { value: REWARD - keep - 1000, scriptPubKey: OTHER }], lockTime: 0 };
   return [...base, miner.mine({ prevHash: hash(prev), height: base.length, bits: 0x207fffff, time: prev.header.time + 600, scriptPubKey: '5153', transactions: [tx], fees: 1000 }).block];
 }
 
@@ -45,7 +45,7 @@ test('a spend shows what left, with the change counted back in, and a reorg undo
 
 test('a coin that arrives and leaves in the same block: both show, and a reorg forgets both', () => {
   const base = mine(mine([genesis], 1, '51'), MATURITY, '52'), prev = base.at(-1);
-  const pay = (txid, value, scriptPubKey) => ({ version: 2, inputs: [{ prevout: { txid, vout: 0 }, scriptSig: '', sequence: 0xffffffff }], outputs: [{ value, scriptPubKey }], locktime: 0 });
+  const pay = (txid, value, scriptPubKey) => ({ version: 2, inputs: [{ prevout: { txid, vout: 0 }, scriptSig: '', sequence: 0xffffffff }], outputs: [{ value, scriptPubKey }], lockTime: 0 });
   const a = pay(k.codec.txid(base[1].transactions[0]), REWARD - 1000, '5154'), b = pay(k.codec.txid(a), REWARD - 2000, OTHER);
   const c = build(base), before = new Map(c.byAddr);
   c.connect(miner.mine({ prevHash: hash(prev), height: base.length, bits: 0x207fffff, time: prev.header.time + 600, scriptPubKey: '5153', transactions: [a, b], fees: 2000 }).block);

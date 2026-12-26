@@ -80,6 +80,26 @@
         <div class="row" id="pick" style="margin-top:12px" hidden><select id="keys" aria-label="Key"></select></div>
       </div>
       <div class="sec">
+        <div class="l">Send</div>
+        <form id="send" style="margin-top:10px">
+          <div class="row"><input id="to" autocomplete="off" spellcheck="false" placeholder="tb1… address" aria-label="Pay to"></div>
+          <div class="row" style="margin-top:10px"><input id="amount" inputmode="decimal" autocomplete="off" placeholder="amount in tBTC5" aria-label="Amount in tBTC5"><button type="button" id="all" disabled>All</button>
+            <label class="mut">fee <input id="rate" inputmode="decimal" value="2" style="width:4.5em"> sat/vB</label></div>
+          <div class="row" style="margin-top:10px"><button class="main" id="review" disabled>Review</button></div>
+        </form>
+        <div id="confirm" hidden>
+          <table><tbody id="sum"></tbody></table>
+          <p class="mut" style="margin:12px 0">It goes out through the testnet5 node on this computer. The browser may ask to allow that. Without one, you can copy the signed payment and send it elsewhere.</p>
+          <div class="row"><button class="main" id="go">Send</button><button id="back">Back</button></div>
+        </div>
+        <p class="mut" id="sendnote" role="status"></p>
+        <p class="err" id="senderr" role="alert" hidden></p>
+      </div>
+      <div class="sec" id="waitbox" hidden>
+        <div class="l">Waiting to be mined</div>
+        <div id="waiting"></div>
+      </div>
+      <div class="sec">
         <div class="l">History</div>
         <p class="mut" id="none"></p>
         <table id="table" hidden><thead><tr><th>When</th><th>What</th><th class="n">tBTC5</th></tr></thead><tbody id="rows"></tbody></table>
@@ -87,15 +107,18 @@
     </div>
   </section>
 
-  <footer>Every block is checked in this tab, and your balance comes from those blocks. No server is asked about your address. New blocks arrive about every 10 minutes, so a payment shows up here only after it is mined and published. Sending comes next: <a href="https://github.com/bitcoin-kernel/testnet5/issues/18">issue 18</a>.</footer>
+  <footer>Every block is checked in this tab, and your balance comes from those blocks. No server is asked about your address. New blocks arrive about every 10 minutes, so a payment shows up here only after it is mined and published. A payment you send is signed and checked in this tab.</footer>
 </main>
 
 <script type="module">
-  import { walletView, coinsText } from './src/wallet.js';
+  import { walletView, coinsText, parseCoins } from './src/wallet.js';
+  import { planPayment, signPayment, stillWaiting } from './src/send.js';
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => Number(n).toLocaleString();
   const CHOSEN = 'testnet5-wallet-key'; // the name of the key in use; the keys themselves are in the keyring
-  let ring, node, me, drawn = 0;
+  const SENT = 'testnet5-wallet-sent'; // payments signed here and not mined yet: [{ from, txid, hex, to, amount, fee, inputs }]
+  const NODE = 'http://127.0.0.1:3497'; // `node src/node.js --api 3497`
+  let ring, node, me, api, schnorr, plan, drawn = 0;
 
   function status(text, cls = '') { $('state').textContent = text; $('dot').className = `dot ${cls}`; }
   function fail(e) { $('err').textContent = e.message; $('err').hidden = false; }
@@ -111,6 +134,7 @@
     $('backup').hidden = true; $('secret').textContent = ''; $('show').textContent = 'Show backup key';
     $('keys').replaceChildren(...keys.map((k) => new Option(k.name, k.name, false, k.name === key.name)));
     $('pick').hidden = keys.length < 2;
+    form(); $('sendnote').textContent = '';
     draw();
   }
 
@@ -131,6 +155,8 @@
     if (!me || !chain || chain.height < 0) return;
     drawn = Date.now();
     const v = walletView(chain, me.address, me.script);
+    drawWaiting();
+    $('review').disabled = $('all').disabled = node.busy;
     $('value').textContent = coinsText(v.value);
     $('detail').textContent = (v.value === v.spendable ? '' : `${coinsText(v.spendable)} spendable now, ${coinsText(v.value - v.spendable)} in block rewards still waiting. `)
       + (node.busy ? `So far, up to block ${fmt(chain.height)}.` : `At block ${fmt(chain.height)}.`);
@@ -146,6 +172,76 @@
       return tr;
     }));
   }
+
+  // ---- sending ----
+  const waiting = () => { try { const v = JSON.parse(localStorage.getItem(SENT)); return Array.isArray(v) ? v : []; } catch { return []; } };
+  const keep = (list) => localStorage.setItem(SENT, JSON.stringify(list));
+  const forget = (txid) => { keep(waiting().filter((p) => p.txid !== txid)); drawWaiting(); };
+  function senderr(e) { $('senderr').textContent = e?.message ?? ''; $('senderr').hidden = !e; }
+  function form() { plan = null; $('send').hidden = false; $('confirm').hidden = true; senderr(); }
+
+  function drawWaiting() {
+    if (!node.busy) { const all = waiting(), left = stillWaiting(node.chain, all); if (left.length < all.length) keep(left); }
+    const mine = waiting().filter((p) => p.from === me.address);
+    $('waitbox').hidden = !mine.length;
+    $('waiting').replaceChildren(...mine.map((p) => {
+      const div = document.createElement('div'), what = document.createElement('p'), id = document.createElement('div'), row = document.createElement('div');
+      what.className = 'mut'; what.textContent = `${coinsText(p.amount)} to ${p.to}, fee ${coinsText(p.fee)}`; what.style.overflowWrap = 'anywhere';
+      id.className = 'code'; id.textContent = p.txid; row.className = 'row';
+      const button = (text, fn) => { const b = document.createElement('button'); b.textContent = text; b.onclick = () => fn(b); row.append(b); };
+      button('Send again', async () => { $('sendnote').textContent = (await handOver(p)).text; });
+      button('Copy signed payment', async (b) => { try { await navigator.clipboard.writeText(p.hex); b.textContent = 'Copied'; } catch { id.textContent = p.hex; } });
+      button('Forget', () => { forget(p.txid); $('sendnote').textContent = 'Forgotten here, and its coins can be used again. If it already went out, it can still be mined.'; });
+      div.append(what, id, row); return div;
+    }));
+  }
+
+  // Give a signed payment to the node on this computer. -> { ok, text }; ok is null when no node answered.
+  async function handOver({ txid, hex }) {
+    const ask = (path, o) => fetch(NODE + path, { signal: AbortSignal.timeout(60000), ...o });
+    let r, said;
+    try { r = await ask('/tx', { method: 'POST', body: hex }); said = await r.text(); }
+    catch { return { ok: null, text: 'No answer from a testnet5 node on this computer, so it may not have gone out. It is kept below: send it again, or copy it to any testnet5 node.' }; }
+    if (r.ok && said === txid) return { ok: true, text: 'Sent. It shows in the history once it is mined.' };
+    if (await ask(`/tx/${txid}`).then((x) => x.ok, () => false)) return { ok: true, text: 'The node already has it.' };
+    return { ok: false, text: `The node refused it: ${said.slice(0, 300)}` };
+  }
+
+  function review(amount) {
+    senderr(); $('sendnote').textContent = '';
+    try {
+      if (node.busy) throw new Error('please wait until every block is checked');
+      const locked = new Set(waiting().flatMap((p) => p.inputs));
+      plan = planPayment(node.chain, { ...me, to: $('to').value.trim(), amount, rate: Number($('rate').value), locked }, api.addressToScript);
+      const rows = [['Pay', coinsText(plan.amount)], ['To', plan.to], ['Fee', coinsText(plan.fee)], ['Leaves your wallet', coinsText(plan.amount + plan.fee)]];
+      if (plan.change) rows.push(['Comes back as change', coinsText(plan.change)]);
+      rows.push(['Coins used', fmt(plan.inputs.length)]);
+      $('sum').replaceChildren(...rows.map(([a, b]) => { const tr = document.createElement('tr'); tr.insertCell().textContent = a; const td = tr.insertCell(); td.textContent = b; td.style.overflowWrap = 'anywhere'; return tr; }));
+      $('send').hidden = true; $('confirm').hidden = false;
+    } catch (e) { senderr(e); }
+  }
+
+  async function send() {
+    const now = plan, key = me.priv;
+    $('go').disabled = $('back').disabled = true; senderr(); $('sendnote').textContent = 'Signing and checking…';
+    try {
+      const { txid, hex } = await signPayment(node.chain, now, key, (hash, priv) => schnorr.sign(hash, priv), () => new Promise((r) => setTimeout(r)));
+      const all = waiting(), used = new Set(all.flatMap((p) => p.inputs));
+      if (plan !== now) throw new Error('not sent: the key was changed meanwhile');
+      if (now.inputs.some((i) => used.has(i.key))) throw new Error('another tab just used one of these coins; please start again');
+      const p = { from: now.from.address, txid, hex, to: now.to, amount: now.amount, fee: now.fee, inputs: now.inputs.map((i) => i.key) };
+      keep([...all, p]); // before it goes out, so its coins are never used twice
+      const { ok, text } = await handOver(p);
+      if (ok === false) { forget(txid); throw new Error(text); }
+      form(); $('to').value = $('amount').value = ''; $('sendnote').textContent = text; drawWaiting();
+    } catch (e) { $('sendnote').textContent = ''; form(); senderr(e); }
+    $('go').disabled = $('back').disabled = false;
+  }
+
+  $('send').onsubmit = (ev) => { ev.preventDefault(); const sats = parseCoins($('amount').value); if (sats === null) senderr(new Error('type an amount like 0.5, with a dot')); else review(sats); };
+  $('all').onclick = () => review(null);
+  $('back').onclick = form;
+  $('go').onclick = send;
 
   function onUpdate(n) {
     const height = n.chain?.height ?? -1, top = Math.max(n.networkTip ?? 0, n.currentTo ?? 0);
@@ -174,8 +270,9 @@
     // this code handles the key: pinned to a commit (it loads the noble library from esm.sh by version)
     ring = await import('https://cdn.jsdelivr.net/gh/melvincarvalho/keyring@4723d2a001d9fe3328995b75514aed3e8752cd3f/keyring.js');
     choose(localStorage.getItem(CHOSEN));
-    const { BrowserNode } = await import('./src/browser.js');
-    node = new BrowserNode({ onUpdate, log: (s) => console.log(s) });
+    ({ schnorr } = await import('https://esm.sh/@noble/curves@1.4.0/secp256k1')); // the one the keyring uses
+    api = await import('./src/browser.js');
+    node = new api.BrowserNode({ onUpdate, log: (s) => console.log(s) });
     await node.start();
   } catch (e) { status(`stopped: ${e.message}`, 'bad'); }
 </script>
