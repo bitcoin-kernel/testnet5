@@ -138,6 +138,14 @@ export class Chain {
     return { switched: false, connected: 0, error };
   }
 
+  // The last height at which we agree with a run of blocks that starts at height `from`; hashAt(i) is the
+  // hash of its i-th block. from - 1 when even the first one differs.
+  agreesTo(from, count, hashAt) {
+    let h = Math.min(this.height, from + count - 1);
+    while (h >= from && this.hashes[h] !== hashAt(h - from)) h--;
+    return h;
+  }
+
   // Check headers that follow height `fork` (proof of work, difficulty, times, links) before anything
   // is downloaded or any work is counted. Throws on the first bad one.
   checkHeaders(fork, hdrs, now = Math.floor(Date.now() / 1000)) {

@@ -1,10 +1,17 @@
 // Switching chains, on real mined regtest blocks and a stand-in peer: the heavier valid branch is taken,
 // and nothing a bad peer sends (fake work, an invalid block, missing blocks) costs us our own chain or file.
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { k, genesis, hash, mine, peer, run } from './helpers/regtest.js';
+import { Chain } from '../src/chain.js';
 
 const ours = mine([genesis], 30, '51');
 
+test('agreesTo finds where a run of blocks leaves our chain', () => {
+  const b = mine(ours.slice(0, 20), 15, '52'), c = new Chain(k); ours.forEach((x, i) => (i ? c.connect(x) : c.setGenesis(x)));
+  const at = (from, blocks) => c.agreesTo(from, blocks.length, (i) => hash(blocks[i]));
+  assert.deepEqual([at(5, ours.slice(5)), at(5, b.slice(5)), at(19, b.slice(19)), at(20, b.slice(20)), at(5, ours.slice(5, 12)), at(31, mine(ours, 2, '52').slice(31))], [30, 19, 19, 19, 11, 30]);
+});
 run('new blocks on our tip are added', ours, async (n) => {
   const longer = mine(ours, 3, '52'); await n.from(peer('a', longer)); n.is(longer);
 });

@@ -61,8 +61,7 @@ export class BrowserNode {
   // Core's -assumevalid; every other rule is still checked. If the chain turns out not to contain the
   // block, everything is checked again from the start, signatures too.
   constructor({ onUpdate = () => {}, log = () => {}, assumeValid = null } = {}) {
-    Object.assign(this, { onUpdate, log, assumeValid });
-    this.assumedTo = null; // the height of that block, once found
+    Object.assign(this, { onUpdate, log, assumeValid: /^[0-9a-f]{64}$/.test(assumeValid ?? '') ? assumeValid : null });
     this.stats = { cached: 0, fromEpochs: 0, epochBytes: 0, validateMs: 0 };
     this.networkTip = null;
   }
@@ -94,6 +93,7 @@ export class BrowserNode {
       if (digest !== e.sha256) throw new Error(`${e.file}: sha256 ${digest.slice(0, 12)}… is not the index's (torn download?)`);
       this.stats.epochBytes += buf.length;
       const blocks = splitBlocks(buf, this.k.params.magic).map(hex);
+      await this.#rejoin(e.from, blocks);
       const batch = [];
       for (let i = this.chain.height + 1 - e.from; i < blocks.length; i++) {
         const height = e.from + i;
@@ -107,18 +107,29 @@ export class BrowserNode {
     }
     // 3. the open epoch, then again every 10 minutes
     await this.tail();
-    if (this.skipping) {
-      this.log('the assumed block is not in this chain: checking everything');
-      Object.assign(this, { assumeValid: null, stats: { cached: 0, fromEpochs: 0, epochBytes: 0, validateMs: 0 } });
-      return this.start();
-    }
+    if (this.assumedAway) return this.#startAgain();
     this.busy = false;
     this.onUpdate(this);
-    this.timer = setInterval(() => { this.checkTip(); this.tail().then(() => this.onUpdate(this)).catch((e) => this.log(e.message)); }, 600000);
+    this.timer = setInterval(() => {
+      this.checkTip();
+      this.tail().then(() => (this.assumedAway ? this.#startAgain() : this.onUpdate(this))).catch((e) => this.log(e.message));
+    }, 600000);
   }
 
-  // signatures are being left out: a block was assumed valid, and we haven't come to it yet
-  get skipping() { return !!this.assumeValid && this.assumedTo === null; }
+  // The chain doesn't contain the block we were told to assume valid, or no longer does.
+  get assumedAway() { return !!this.assumeValid && !this.chain.byHash.has(this.assumeValid); }
+
+  #startAgain() {
+    this.log('the assumed block is not in this chain: checking everything');
+    clearInterval(this.timer);
+    Object.assign(this, { assumeValid: null, stats: { cached: 0, fromEpochs: 0, epochBytes: 0, validateMs: 0 } });
+    return this.start();
+  }
+
+  // signatures are being left out: the first load hasn't come to the assumed block yet
+  get skipping() { return this.busy && this.assumedAway; }
+  // the height of the assumed block, once we have it
+  get assumedTo() { return this.chain?.byHash.get(this.assumeValid) ?? null; }
 
   // The height being worked towards: the furthest one the files or Nostr tell of.
   get target() { return Math.max(this.networkTip ?? 0, this.currentTo ?? 0); }
@@ -143,18 +154,10 @@ export class BrowserNode {
     const digest = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', buf)));
     if (digest !== meta.sha256) { this.log('current.bin changed under us; trying again later'); return; }
     const blocks = splitBlocks(buf, this.k.params.magic).map(hex), batch = [];
+    if (!await this.#rejoin(meta.from, blocks)) return;
     for (let i = this.chain.height + 1 - meta.from; i < blocks.length; i++) {
       const height = meta.from + i;
-      try { this.#connect(blocks[i], height); }
-      catch (e) {
-        // the published branch does not build on ours: a reorg. Roll back a few and let the next round refill.
-        if (!/prev-link/.test(e.message)) throw e;
-        const back = Math.max(meta.from - 1, this.chain.height - 6);
-        this.log(`reorg: rolling back to ${back}`);
-        this.chain.truncate(back);
-        if (this.db) await store(this.db, 'readwrite', (s) => s.delete(IDBKeyRange.lowerBound(back + 1)));
-        return;
-      }
+      this.#connect(blocks[i], height);
       this.stats.fromCurrent = (this.stats.fromCurrent ?? 0) + 1;
       batch.push([height, blocks[i]]);
       await this.#breathe();
@@ -171,11 +174,27 @@ export class BrowserNode {
     this.breathed = performance.now();
   }
 
+  // If the file's blocks (from height `from` on) leave our chain before our tip, the network switched
+  // branches: switch too, if theirs is valid and has more work. -> false when it doesn't have more yet.
+  async #rejoin(from, blocks) {
+    const { codec } = this.k, ours = this.chain.height;
+    const fork = this.chain.agreesTo(from, blocks.length, (i) => codec.blockHash(codec.decode('BlockHeader', blocks[i].slice(0, 160))));
+    if (fork >= ours || fork < from - 1) return true;
+    // ten more blocks than ours: enough to outweigh them, few enough not to hold up the tab
+    const { switched, error } = this.chain.reorg(fork, blocks.slice(fork + 1 - from, ours + 11 - from).map((b) => codec.decode('Block', b)));
+    if (!switched) { if (error) throw error; return false; }
+    this.log(`reorg: our blocks from ${fork + 1} to ${ours} were replaced`);
+    if (this.db) await store(this.db, 'readwrite', (s) => {
+      s.delete(IDBKeyRange.lowerBound(fork + 1));
+      for (let h = fork + 1; h <= this.chain.height; h++) s.put(blocks[h - from], h);
+    });
+    return true;
+  }
+
   #connect(blockHex, height) {
     const t0 = performance.now();
     const block = this.k.codec.decode('Block', blockHex);
     if (height === 0) this.chain.setGenesis(block); else this.chain.connect(block, { scripts: !this.skipping });
-    if (this.skipping && this.chain.tip === this.assumeValid) this.assumedTo = height;
     this.stats.validateMs += performance.now() - t0;
   }
 

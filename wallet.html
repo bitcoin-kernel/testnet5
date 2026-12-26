@@ -247,7 +247,7 @@
     const height = n.chain?.height ?? -1, top = n.target;
     if (height < 0) return;
     if (top) $('bar').style.width = `${Math.min(100, (height / top) * 100)}%`;
-    const assumed = n.assumedTo === null ? '' : `, signatures only after ${fmt(n.assumedTo)}`;
+    const assumed = n.busy || n.assumedTo === null ? '' : `, signatures only after ${fmt(n.assumedTo)}`;
     status(n.busy ? `checking blocks${n.skipping ? ' without signatures' : ''}: ${fmt(height)}${top ? ` of ${fmt(top)}` : ''}` : `every block checked, up to ${fmt(height)}${assumed}`, n.busy ? '' : 'ok');
     if (!n.busy || Date.now() - drawn > 2000) draw();
   }
