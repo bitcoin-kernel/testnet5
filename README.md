@@ -59,7 +59,7 @@ What the pages load comes from four programs next to a Bitcoin Core testnet5 nod
 | `tools/publish-nip333.js --key <file>` | announces the tip on Nostr; `--dry-run` only shows it |
 | `tools/publish-current.js` | uploads `current.bin` when the tip moves |
 | `tools/relay-payments.js [--key <file>]` | hands payments from Nostr to the node; with a key it also answers the sender |
-| `tools/build-epochs.js` | writes the next sealed file, once a difficulty period is over |
+| `tools/publish-epoch.js` | once a difficulty period is over: makes its file, uploads it, checks the public copy and adds it to the list; then commit `epochs/index.json`. `--dry-run` only makes the file |
 
 A key file holds a Nostr key as 64 hex digits and must be readable only by you.
 
