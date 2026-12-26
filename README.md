@@ -96,7 +96,7 @@ All other consensus rules come from the engine, [`bitcoin-desktop/schema`](https
 | Minimum difficulty | `0x1a0fffff` (about 1,048,560), with no 20-minute exception |
 | [BIP54](https://github.com/bitcoin/bips/blob/master/bip-0054.md) | from block 1: timewarp fix, no 64-byte transactions, coinbase tied to its height, a limit on legacy signature checks |
 
-More: [awesome-testnet5](https://testnet4.github.io/awesome-testnet5/).
+More: [testnet-5.github.io](https://testnet-5.github.io/).
 
 ## Licence
 
