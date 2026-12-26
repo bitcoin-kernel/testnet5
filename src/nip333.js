@@ -6,7 +6,7 @@
 export const NIP333 = {
   d: 'tbtc5',
   pubkey: 'cccccc0a8338a4aba51691f309f2f892c6c58f655a1ec3fc30522c894c166d9c',
-  relays: ['wss://nos.lol', 'wss://relay.primal.net', 'wss://nostr.mom', 'wss://nostr.oxtr.dev'],
+  relays: ['wss://relay.primal.net', 'wss://purplerelay.com', 'wss://nostr.stakey.net'],
 };
 
 function ask(url, timeoutMs) {

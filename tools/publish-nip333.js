@@ -20,7 +20,7 @@ const { parsePrivateKey, publicKey, buildHeadersEvent, RelayPool } = await impor
 
 export const WIRE = 'tbtc5';
 const HEADERS_COUNT = 12;
-const DEFAULT_RELAYS = ['wss://nos.lol', 'wss://relay.primal.net', 'wss://nostr.mom', 'wss://nostr.oxtr.dev'];
+const DEFAULT_RELAYS = ['wss://relay.primal.net', 'wss://purplerelay.com', 'wss://nostr.stakey.net'];
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(`--${n}`);
 const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
