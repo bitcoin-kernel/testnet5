@@ -122,3 +122,19 @@ test('a payment on its way in: shown only when it could be mined, and only to wh
   for (const junk of ['', 'zz', 'ab'.repeat(70), hex.slice(0, -2), hex + '00']) assert.equal(to(junk), null, junk);
   mineTx(c, hex, p.fee); assert.equal(to(hex), null); // in a block: the history has it now
 });
+
+test('a payment on its way in that no block can take yet, or that is slow to check, is not shown', async () => {
+  const c = rich(1), p = plan(c), to = (h) => paymentTo(c, h, you.script);
+  const signed = async (change, chain = c) => { // the same payment with one thing changed, then signed again
+    const t = k.codec.decode('Transaction', (await signPayment(c, p, me.priv, sign)).hex); change(t);
+    const coins = t.inputs.map((i) => chain.utxo.get(`${i.prevout.txid}:${i.prevout.vout}`).output);
+    t.witness = t.inputs.map((_, i) => [bytesToHex(sign(k.interpreter.sighashTaproot(t, i, coins, 0, { cache: {} }), me.priv))]);
+    return bytesToHex(k.codec.encode('Transaction', t));
+  };
+  assert.ok(to(await signed(() => {}))); assert.ok(to(await signed((t) => { t.lockTime = c.height; })));
+  for (const at of [c.height + 1, 4102444800]) assert.equal(to(await signed((t) => { t.lockTime = at; })), null);
+  assert.equal(to(await signed((t) => { t.inputs[0].sequence = 60000; })), null);
+  add(c, { scriptPubKey: me.script }); const young = [...c.utxo.values()].find((x) => x.height === c.height).outpoint; // a reward one block old
+  assert.equal(to(await signed((t) => { t.inputs[0].prevout = young; })), null);
+  assert.equal(to((await signed(() => {})).padEnd(10002, '0')), null);
+});
