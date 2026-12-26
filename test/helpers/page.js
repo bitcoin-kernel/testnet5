@@ -24,7 +24,7 @@ export async function site(chain, { nodeUrl, sealed = 50 }) {
   let origin;
   const change = (path, ...changes) => () => changes.reduce((text, [from, to]) => { if (!text.match(from)) throw new Error(`${path} has no ${from}`); return text.replace(from, to); }, read(path));
   const special = {
-    '/wallet.html': change('wallet.html', [/http:\/\/127\.0\.0\.1:3497/, nodeUrl]),
+    '/src/wallet-page.js': change('src/wallet-page.js', [/http:\/\/127\.0\.0\.1:3497/, nodeUrl]),
     '/src/browser.js': change('src/browser.js', [/https:\/\/cdn\.jsdelivr\.net\/gh\/bitcoin-desktop\/schema@[0-9a-f]{40}/, () => `${origin}/engine`], [/(?<=export const CURRENT = ')[^']+/, () => `${origin}/current/`]),
     '/src/nip333.js': change('src/nip333.js', [/(?<=pubkey: ')[0-9a-f]{64}/, pubkeyOf(KEY)]),
     '/src/nostr-tx.js': change('src/nostr-tx.js', [/(?<=pubkey: ')[0-9a-f]{64}/, pubkeyOf(KEY)]),
