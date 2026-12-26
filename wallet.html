@@ -219,12 +219,12 @@
 <script type="importmap">{
  "imports": {
   "./src/bip54.js": "./src/bip54.js?v=78f7fc83e8",
-  "./src/browser.js": "./src/browser.js?v=43f106dfea",
+  "./src/browser.js": "./src/browser.js?v=5380307e54",
   "./src/chain.js": "./src/chain.js?v=55d01a1d68",
   "./src/epoch-file.js": "./src/epoch-file.js?v=ec08250509",
   "./src/nip333.js": "./src/nip333.js?v=1613711ba3",
   "./src/nostr-name.js": "./src/nostr-name.js?v=2c41853760",
-  "./src/nostr-tx.js": "./src/nostr-tx.js?v=17993f0a68",
+  "./src/nostr-tx.js": "./src/nostr-tx.js?v=1079c0a13c",
   "./src/people.js": "./src/people.js?v=e3f2929134",
   "./src/send.js": "./src/send.js?v=c2d3daf1f4",
   "./src/wallet.js": "./src/wallet.js?v=6d37ccb0bc"
@@ -236,7 +236,7 @@
   import { walletView, coinsText, parseCoins, requestText, parseRequest } from './src/wallet.js';
   import { planPayment, signPayment, stillWaiting, paymentTo, MAX_RATE } from './src/send.js';
   import { NIP333 } from './src/nip333.js';
-  import { paymentEvent, paymentsIn, post, listen } from './src/nostr-tx.js';
+  import { paymentEvent, paymentsIn, post, listen, REPLY, hashOf, replyIn } from './src/nostr-tx.js';
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => Number(n).toLocaleString();
   const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -387,7 +387,7 @@
     button('Use my own node', again(handOver));
     button('Copy signed payment', async (b) => { try { await navigator.clipboard.writeText(p.hex); b.textContent = 'Copied'; } catch { row.after(el('div', { className: 'code', textContent: p.hex })); } });
     button('Forget', () => { keep(waiting().filter((x) => x.txid !== p.txid)); draw(); say('Forgotten here, and its coins can be used again. If it already went out, it can still be mined.'); });
-    return activity({ id: p.txid, cls: 'wait', what: knownAs('Sending', 'to', [p.to]), when: 'Waiting to be mined', sats: -(p.amount + p.fee),
+    return activity({ id: p.txid, cls: 'wait', what: knownAs('Sending', 'to', [p.to]), when: !p.reply ? 'Waiting to be mined' : p.reply.ok ? 'A node has it; waiting to be mined' : `A node refused it: ${p.reply.why}`, sats: -(p.amount + p.fee),
       more: [el('small', { textContent: `${coinsText(p.amount)} to ${p.to}, fee ${coinsText(p.fee)}`, style: 'overflow-wrap:anywhere' }), row] });
   }
 
@@ -399,6 +399,7 @@
   let early = []; // heard while blocks are still being checked
   function heard(event) {
     if (event?.kind === 33333) return node.announced(event); // a new block
+    if (event?.kind === REPLY.kind) return answered(event);
     for (const hex of paymentsIn(node.k.params.magic, event)) {
       if (seen.has(hex) || ![...owned.keys()].some((script) => hex.includes(script))) continue;
       if (seen.size > 500) seen.clear();
@@ -505,11 +506,25 @@
 
   // Give a signed payment to the Nostr relays, for a node that listens there. -> what to tell the person.
   // A relay's yes doesn't say that a node has it: only a block does.
-  async function overNostr({ hex }) {
+  let noted = {}; // the payment that the note on the page is about: { txid, text }
+  const replied = ({ ok, why }) => ok ? 'A testnet5 node has it. It is done once it is mined.' : `A testnet5 node refused it: ${why}. It is kept below: open it to send it again, or to forget it.`;
+  async function answered(event) {
+    const r = replyIn(node.k.params.magic, event), hashes = r ? await Promise.all(waiting().map((p) => hashOf(p.hex))) : [], i = hashes.indexOf(r?.hash);
+    if (i < 0 || !api.verifyNostrEvent(event)) return;
+    const p = waiting().find((x, n) => n === i && !(x.reply?.at >= r.at)); // every relay sends its own copy
+    if (!p) return;
+    keep(waiting().map((x) => x.txid === p.txid ? { ...x, reply: { ok: r.ok, why: r.why, at: r.at } } : x)); draw();
+    if (noted.txid === p.txid && $('sendnote').textContent === noted.text) say(noted.text = replied(r));
+  }
+  async function overNostr({ txid, hex }) {
+    const began = Math.floor(Date.now() / 1000);
     const event = await paymentEvent(node.k.params.magic, hex, schnorr);
     const took = (await Promise.all(NIP333.relays.map((url) => post(url, event)))).filter(Boolean).length;
-    return took ? `Handed to ${took} of ${NIP333.relays.length} Nostr relays, for a testnet5 node to pass on. If it isn't mined within an hour, open it below and send it again.`
+    const reply = waiting().find((p) => p.txid === txid)?.reply; // it can be here before the slowest relay
+    const text = reply?.at >= began - 5 ? replied(reply) : took ? `Handed to ${took} of ${NIP333.relays.length} Nostr relays, for a testnet5 node to pass on. If it isn't mined within an hour, open it below and send it again.`
       : 'No Nostr relay said that it took it, so it may not have gone out. It is kept below: open it to send it again, use your own node, or copy it.';
+    noted = { txid, text };
+    return text;
   }
 
   // Give it to the node on this computer. -> what to tell the person
@@ -570,7 +585,7 @@
   function onUpdate(n) {
     const height = n.chain?.height ?? -1, top = n.target;
     if (height < 0) return;
-    listening ??= NIP333.relays.map((url) => listen(url, heard, { also: NIP333.filter ? [NIP333.filter] : [] }));
+    listening ??= NIP333.relays.map((url) => listen(url, heard, { also: [...(NIP333.filter ? [NIP333.filter] : []), ...(REPLY.pubkey ? [{ kinds: [REPLY.kind], authors: [REPLY.pubkey], since: Math.floor(Date.now() / 1000) }] : [])] }));
     if (!n.busy) { const list = early; early = []; list.forEach(judge); noticeMined(n.chain); }
     if (n.progress != null) $('bar').style.width = `${n.progress * 100}%`;
     $('track').style.visibility = n.busy ? '' : 'hidden';

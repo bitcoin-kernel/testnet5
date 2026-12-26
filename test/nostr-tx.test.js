@@ -1,7 +1,7 @@
 // Payments over Nostr, against a stand-in relay (a global WebSocket).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { paymentEvent, paymentsIn, post, listen } from '../src/nostr-tx.js';
+import { paymentEvent, paymentsIn, post, listen, REPLY, hashOf, replyEvent, replyIn } from '../src/nostr-tx.js';
 
 const M = '46495645', PAY = 'ab'.repeat(60);
 const fake = { utils: { randomPrivateKey: () => new Uint8Array(32).fill(1) }, getPublicKey: () => new Uint8Array(32).fill(2), sign: () => new Uint8Array(64) };
@@ -36,4 +36,25 @@ test('listen: passes events on, and comes back after a lost connection', async (
   stop();
   assert.deepEqual(got, [1, 2]);
   assert.equal(opened, 3);
+});
+
+test('replies: read back, and only fresh ones of the known key for this network', async () => {
+  const was = REPLY.pubkey, key = 'aa'.repeat(32), now = Math.floor(Date.now() / 1000), hash = await hashOf(PAY);
+  assert.equal(await hashOf('616263'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'); // sha256('abc')
+  REPLY.pubkey = key;
+  try {
+    assert.deepEqual(replyIn(M, replyEvent(M, hash, true, '', key, now)), { hash, ok: true, why: '', at: now });
+    assert.deepEqual(replyIn(M, replyEvent(M, hash, false, 'x'.repeat(500), key, now)), { hash, ok: false, why: 'x'.repeat(100), at: now });
+    const good = replyEvent(M, hash, true, '', key, now);
+    for (const bad of [null, {}, { ...good, kind: 1 }, { ...good, pubkey: 'bb'.repeat(32) }, { ...good, tags: 5 }, { ...good, tags: [['magic', M], ['x', hash], ['status', 'maybe']] }, { ...good, created_at: now - 700 }, { ...good, created_at: now + 700 }, { ...good, created_at: 'x' }]) assert.equal(replyIn(M, bad), null);
+    assert.equal(replyIn('f9beb4d9', good), null);
+    REPLY.pubkey = null; assert.equal(replyIn(M, { ...good, pubkey: null }), null);
+  } finally { REPLY.pubkey = was; }
+});
+
+test('listen: .send posts on the open connection, and is quiet without one', async () => {
+  const sent = [];
+  relay((ws, m) => { sent.push(m[0]); if (m[0] === 'REQ') ws.say('EOSE', 'pay'); });
+  const l = listen('r', () => {}); l.send({ id: 1 }); await new Promise((r) => setTimeout(r, 10)); l.send({ id: 2 }); l();
+  assert.deepEqual(sent, ['REQ', 'EVENT']);
 });
