@@ -103,7 +103,7 @@
         </form>
         <div id="confirm" hidden>
           <table><tbody id="sum"></tbody></table>
-          <p class="mut" style="margin:12px 0">It goes out through the testnet5 node on this computer. The browser may ask to allow that. Without one, you can copy the signed payment and send it elsewhere.</p>
+          <p class="mut" style="margin:12px 0">It goes out through Nostr relays, to a testnet5 node that listens there. You can also use a node on this computer afterwards.</p>
           <div class="row"><button class="main" id="go">Send</button><button id="back">Back</button></div>
         </div>
         <p class="mut" id="sendnote" role="status"></p>
@@ -121,12 +121,14 @@
     </div>
   </section>
 
-  <footer>Every block is checked in this tab, and your balance comes from those blocks. No server is asked about your address. New blocks arrive about every 10 minutes, so a payment shows up here only after it is mined and published. A payment you send is signed and checked in this tab.</footer>
+  <footer>Every block is checked in this tab, and your balance comes from those blocks. No server is asked about your address. New blocks arrive about every 10 minutes, so a payment shows up here only after it is mined and published. A payment you send is signed and checked in this tab, then handed to Nostr relays, which see it and your internet address.</footer>
 </main>
 
 <script type="module">
   import { walletView, coinsText, parseCoins } from './src/wallet.js';
   import { planPayment, signPayment, stillWaiting } from './src/send.js';
+  import { NIP333 } from './src/nip333.js';
+  import { paymentEvent, post } from './src/nostr-tx.js';
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => Number(n).toLocaleString();
   const CHOSEN = 'testnet5-wallet-key'; // the name of the key in use; the keys themselves are in the keyring
@@ -203,22 +205,32 @@
       what.className = 'mut'; what.textContent = `${coinsText(p.amount)} to ${p.to}, fee ${coinsText(p.fee)}`; what.style.overflowWrap = 'anywhere';
       id.className = 'code'; id.textContent = p.txid; row.className = 'row';
       const button = (text, fn) => { const b = document.createElement('button'); b.textContent = text; b.onclick = () => fn(b); row.append(b); };
-      button('Send again', async () => { $('sendnote').textContent = (await handOver(p)).text; });
+      button('Send again', async () => { $('sendnote').textContent = await overNostr(p); });
+      button('Use my own node', async () => { $('sendnote').textContent = await handOver(p); });
       button('Copy signed payment', async (b) => { try { await navigator.clipboard.writeText(p.hex); b.textContent = 'Copied'; } catch { id.textContent = p.hex; } });
       button('Forget', () => { forget(p.txid); $('sendnote').textContent = 'Forgotten here, and its coins can be used again. If it already went out, it can still be mined.'; });
       div.append(what, id, row); return div;
     }));
   }
 
-  // Give a signed payment to the node on this computer. -> { ok, text }; ok is null when no node answered.
+  // Give a signed payment to the Nostr relays, for a node that listens there. -> what to tell the person.
+  // A relay's yes doesn't say that a node has it: only a block does.
+  async function overNostr({ hex }) {
+    const event = await paymentEvent(node.k.params.magic, hex, schnorr);
+    const took = (await Promise.all(NIP333.relays.map((url) => post(url, event)))).filter(Boolean).length;
+    return took ? `Handed to ${took} of ${NIP333.relays.length} Nostr relays, for a testnet5 node to pass on. It shows in the history once it is mined. If that takes more than an hour, send it again.`
+      : 'No Nostr relay took it, so it has not gone out. It is kept below: send it again, use your own node, or copy it to any testnet5 node.';
+  }
+
+  // Give it to the node on this computer. -> what to tell the person
   async function handOver({ txid, hex }) {
     const ask = (path, o) => fetch(NODE + path, { signal: AbortSignal.timeout(60000), ...o });
     let r, said;
     try { r = await ask('/tx', { method: 'POST', body: hex }); said = await r.text(); }
-    catch { return { ok: null, text: 'No answer from a testnet5 node on this computer, so it may not have gone out. It is kept below: send it again, or copy it to any testnet5 node.' }; }
-    if (r.ok && said === txid) return { ok: true, text: 'Sent. It shows in the history once it is mined.' };
-    if (await ask(`/tx/${txid}`).then((x) => x.ok, () => false)) return { ok: true, text: 'The node already has it.' };
-    return { ok: false, text: `The node refused it: ${said.slice(0, 300)}` };
+    catch { return 'No answer from a testnet5 node on this computer.'; }
+    if (r.ok && said === txid) return 'Your node has it. It shows in the history once it is mined.';
+    if (await ask(`/tx/${txid}`).then((x) => x.ok, () => false)) return 'Your node already has it.';
+    return `Your node refused it: ${said.slice(0, 300)}`;
   }
 
   function review(amount) {
@@ -245,8 +257,7 @@
       if (now.inputs.some((i) => used.has(i.key))) throw new Error('another tab just used one of these coins; please start again');
       const p = { from: now.from.address, txid, hex, to: now.to, amount: now.amount, fee: now.fee, inputs: now.inputs.map((i) => i.key) };
       keep([...all, p]); // before it goes out, so its coins are never used twice
-      const { ok, text } = await handOver(p);
-      if (ok === false) { forget(txid); throw new Error(text); }
+      const text = await overNostr(p);
       form(); $('to').value = $('amount').value = ''; $('sendnote').textContent = text; drawWaiting();
     } catch (e) { $('sendnote').textContent = ''; form(); senderr(e); }
     $('go').disabled = $('back').disabled = false;
@@ -261,7 +272,7 @@
     const height = n.chain?.height ?? -1, top = n.target;
     if (height < 0) return;
     if (top) $('bar').style.width = `${Math.min(100, (height / top) * 100)}%`;
-    const assumed = n.busy || n.assumedTo === null ? '' : `, signatures only after ${fmt(n.assumedTo)}`;
+    const assumed = n.busy || n.assumedTo == null ? '' : `, signatures only after ${fmt(n.assumedTo)}`;
     status(n.busy ? `checking blocks${n.skipping ? ' without signatures' : ''}: ${fmt(height)}${top ? ` of ${fmt(top)}` : ''}` : `every block checked, up to ${fmt(height)}${assumed}`, n.busy ? '' : 'ok');
     if (!n.busy || Date.now() - drawn > 2000) draw();
   }
