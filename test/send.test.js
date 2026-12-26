@@ -2,22 +2,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addressToScript } from '@bitcoin-desktop/schema/codec/script.js';
-import { publicKeyFromPrivate, N } from '@bitcoin-desktop/schema/codec/secp256k1.js';
-import { taggedHash, hexToBytes, bytesToHex } from '@bitcoin-desktop/schema/codec/hash.js';
+import { bytesToHex } from '@bitcoin-desktop/schema/codec/hash.js';
 import { k, genesis, hash, miner } from './helpers/regtest.js';
+import { sign, pubkeyOf } from './helpers/sign.js';
 import { Chain } from '../src/chain.js';
 import { walletView, coinsOf, parseCoins } from '../src/wallet.js';
 import { planPayment, signPayment, stillWaiting, paymentTo, weightOf, dustOf } from '../src/send.js';
 
-// a plain BIP340 signer for the tests (fixed nonces: never for real keys)
-const big = (b) => BigInt('0x' + bytesToHex(b)), bytes = (n) => hexToBytes(n.toString(16).padStart(64, '0'));
-const even = (d) => { const P = publicKeyFromPrivate(bytes(d)); return P[0] === 2 ? [d, P.slice(1)] : [N - d, P.slice(1)]; };
-const sign = (msg, priv) => {
-  const [d, P] = even(BigInt('0x' + priv)), [r, R] = even(big(taggedHash('test/nonce', bytes(d), msg)) % N);
-  const e = big(taggedHash('BIP0340/challenge', R, P, msg)) % N;
-  return Uint8Array.from([...R, ...bytes((r + e * d) % N)]);
-};
-const wallet = (priv) => { const script = '5120' + bytesToHex(publicKeyFromPrivate(hexToBytes(priv)).slice(1)); return { priv, script, address: k.script.classify(script).address }; };
+const wallet = (priv) => { const script = '5120' + pubkeyOf(priv); return { priv, script, address: k.script.classify(script).address }; };
 const me = wallet('07'.repeat(32)), you = wallet('09'.repeat(32));
 const COIN = 1e8;
 

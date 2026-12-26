@@ -53,7 +53,8 @@ A first visit to the node page downloads about 47 MB and takes about 2.5 minutes
 ## How it is checked
 
 - `npm test` runs the rules on real testnet5 headers and blocks, on tampered copies, and on small chains made for the tests.
-- `BITCOIND=/path/to/bitcoind node --test test/core-blocks.test.js` gives good and bad blocks to this node and to an offline Bitcoin Core that has BIP54, and compares the verdicts.
+- It also clicks through the pages in a headless browser: sending, receiving, reloading, a switch of branches. This needs Chrome or Chromium (`CHROME=/path/to/it` picks one) and is skipped without; `npm run test:pages` runs only these.
+- `BITCOIND=/path/to/bitcoind npm run test:core` gives good and bad blocks to this node and to an offline Bitcoin Core that has BIP54, and compares the verdicts.
 - `node src/check-blocks.js` checks every block of a local Bitcoin Core testnet5 node and compares the coin set.
 - `node src/utxo-hash.js --height 2016,4032` prints the hash of the coin set at those heights, as Bitcoin Core's `hash_serialized_3`; `--dump <dir>` writes the snapshot files as `dumptxoutset` does.
 
@@ -68,7 +69,7 @@ A first visit to the node page downloads about 47 MB and takes about 2.5 minutes
 
 All other consensus rules come from the engine, [`bitcoin-desktop/schema`](https://github.com/bitcoin-desktop/schema). The connection to a peer comes from [`bitcoin-kernel/node`](https://github.com/bitcoin-kernel/node).
 
-**After a change in `src/`,** run `node tools/stamp.js`. The pages name the exact version of each file they load, so a browser never mixes a new page with old files.
+**After a change in `src/`,** run `npm run stamp`. The pages name the exact version of each file they load, so a browser never mixes a new page with old files.
 
 ## The network
 
