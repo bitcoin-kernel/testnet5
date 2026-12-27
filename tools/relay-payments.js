@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Passes payments from Nostr to a node, so the wallet page works without a node of its own.
 // Listens for kind 28333 (see src/nostr-tx.js) and gives each payment to the node's POST /tx, which checks
-// it fully. Anyone can post there, so it takes at most --max new payments a minute, one at a time.
+// it fully. Anyone can post there, so it takes at most --max new payments a minute.
 //
 //   node tools/relay-payments.js [--node http://127.0.0.1:3497] [--relays a,b] [--max 30] [--key file] [--sendtx path]
 //
@@ -45,7 +45,9 @@ async function answer(hex, ok, said) {
 
 const handled = new Map(); // event id + payment -> when: relays give the last minutes' events again each time we ask
 const recent = new Map(); // payment -> when it came: every relay sends its own copy
-let queue = Promise.resolve(), waiting = 0, told = 0;
+const line = []; // events whose payments still have to go out
+const SIDE_BY_SIDE = sendtx ? 4 : 1; // sendtx takes 30 seconds over one that is refused; a node answers at once
+let busy = 0, waiting = 0, told = 0;
 
 async function pass(hex) {
   if (sendtx) {
@@ -62,10 +64,20 @@ async function pass(hex) {
   waiting--;
 }
 
+// The payments of one event go in their order: one can spend from the one before it
+async function next() {
+  if (busy >= SIDE_BY_SIDE || !line.length) return;
+  busy++;
+  for (const hex of line.shift()) await pass(hex);
+  busy--;
+  next();
+}
+
 function onEvent(e) {
   const now = Date.now();
   for (const [h, t] of recent) if (now - t > 60000) recent.delete(h);
   for (const [h, t] of handled) if (now - t > 900000) handled.delete(h);
+  const fresh = [];
   for (const hex of paymentsIn(magic, e)) {
     if (recent.has(hex) || handled.has(`${e.id} ${hex}`)) continue;
     if (recent.size >= MAX || waiting >= MAX) {
@@ -73,8 +85,9 @@ function onEvent(e) {
       continue;
     }
     recent.set(hex, now); handled.set(`${e.id} ${hex}`, now); waiting++;
-    queue = queue.then(() => pass(hex));
+    fresh.push(hex);
   }
+  if (fresh.length) { line.push(fresh); next(); }
 }
 
 const listeners = relays.map((url) => listen(url, onEvent, { log }));
