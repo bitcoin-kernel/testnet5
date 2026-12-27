@@ -36,8 +36,8 @@ export const replyEvent = (magic, hash, ok, why, pubkey, now = Math.floor(Date.n
 // from: the public key replies count from; without one none do
 export function replyIn(magic, from, e, now = Date.now() / 1000) {
   const tag = (name) => (Array.isArray(e?.tags) ? e.tags : []).find((t) => Array.isArray(t) && t[0] === name)?.[1], status = tag('status');
-  if (!from || e?.kind !== REPLY_KIND || e.pubkey !== from || tag('magic') !== magic || !(Math.abs(now - e.created_at) < 600) || !['taken', 'refused'].includes(status)) return null;
-  return { hash: tag('x'), ok: status === 'taken', why: String(e.content).slice(0, 100), at: e.created_at };
+  if (!from || e?.kind !== REPLY_KIND || e.pubkey !== from || tag('magic') !== magic || !Number.isFinite(e.created_at) || !(Math.abs(now - e.created_at) < 600) || !['taken', 'refused'].includes(status)) return null;
+  return { hash: tag('x'), ok: status === 'taken', why: typeof e.content === 'string' ? e.content.slice(0, 100) : '', at: e.created_at };
 }
 
 // Give an event to one relay. -> true when the relay says it took it
@@ -78,9 +78,9 @@ export function listen(url, onEvent, { log = () => {}, again = 300000, first = 5
     ws.onopen = () => { log(`${url}: connected`); send = (event) => { try { ws.send(JSON.stringify(['EVENT', event])); } catch {} }; ask(); beat = setInterval(ask, again); };
     ws.onmessage = (m) => {
       let a; try { a = JSON.parse(m.data); } catch { return; }
-      if (a?.[0] === 'EVENT') onEvent(a[2]);
+      if (a?.[0] === 'EVENT') try { onEvent(a[2]); } catch (e) { log(`${url}: an event we could not read: ${e.message}`); } // whatever a relay sends, it must not stop us
       if (a?.[0] === 'EOSE') clearTimeout(quiet);
-      if (a?.[0] === 'OK' && a[2] === false) log(`${url}: did not take our event: ${String(a[3]).slice(0, 100)}`);
+      if (a?.[0] === 'OK' && a[2] === false) log(`${url}: did not take our event: ${typeof a[3] === 'string' ? a[3].slice(0, 100) : ''}`);
       if (a?.[0] === 'CLOSED') end(`turned away: ${typeof a[2] === 'string' ? a[2].slice(0, 100) : ''}`);
     };
     ws.onerror = ws.onclose = () => end('closed');
