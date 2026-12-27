@@ -78,13 +78,12 @@ A key file holds a Nostr key as 64 hex digits and must be readable only by you.
 | `src/` | the chain, P2P, API and wallet code; `src/browser.js` is the node in a tab |
 | `src/wallet-page.js`, `src/notice.js` | the only wallet code that touches the page; `wallet.js`, `send.js`, `payments.js` and `wallet-store.js` don't |
 | `src/network.js` | which network this is: its name in the schema, and its relays, keys and file addresses. The shared code is handed these |
-| `src/testnet5.jsonld` | testnet5 itself, as data: first block, difficulty, port, and BIP54 from block 1 |
 | `src/bip54.js`, `src/bip54.jsonld` | the BIP54 rules, for any network that uses them |
 | `src/overlays.js` | puts these on top of the engine, as `network.js` asks |
 | `tools/` | publishing: sealed files, `current.bin`, the tip on Nostr, payments from Nostr |
 | `epochs/` | the list of sealed files, and the first three |
 
-All other consensus rules come from the engine, [`bitcoin-desktop/schema`](https://github.com/bitcoin-desktop/schema). The connection to a peer comes from [`bitcoin-kernel/node`](https://github.com/bitcoin-kernel/node).
+All other consensus rules come from the engine, [`bitcoin-desktop/schema`](https://github.com/bitcoin-desktop/schema), and so does [testnet5 itself, as data](https://github.com/bitcoin-desktop/schema/blob/gh-pages/schema/overlays/testnet5.jsonld): first block, difficulty, port, and BIP54 from block 1. The connection to a peer comes from [`bitcoin-kernel/node`](https://github.com/bitcoin-kernel/node).
 
 **After a change in `src/`,** run `npm run stamp`. The pages name the exact version of each file they load, so a browser never mixes a new page with old files.
 

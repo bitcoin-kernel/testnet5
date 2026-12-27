@@ -8,7 +8,7 @@
 // only its new end is fetched. Blocks are never fetched one by one. The network height comes from Nostr: the
 // signed NIP-333 headers event, checked in the tab (src/nip333.js). No Bitcoin server is asked at all.
 // the same commit as in package-lock.json (test/browser-engine.test.js)
-const ENGINE = 'https://cdn.jsdelivr.net/gh/bitcoin-desktop/schema@0e409c38ce4171ace38e3f508f2200f8f083e803';
+const ENGINE = 'https://cdn.jsdelivr.net/gh/bitcoin-desktop/schema@52f961ada5e75a10553d872c60ac93717a75fe18';
 const { createKernel } = await import(`${ENGINE}/codec/kernel.js`);
 const { complete, overlaysOf } = await import('./overlays.js');
 const { Chain } = await import('./chain.js');
@@ -29,7 +29,7 @@ export async function loadKernel(network) {
   const s = (p) => json(`${ENGINE}/${p}`);
   const [core, proof, script, chain, validate, overlays] = await Promise.all([
     s('schema/core.jsonld'), s('schema/proof.jsonld'), s('schema/script.jsonld'), s('schema/chain.jsonld'), s('schema/validate.jsonld'),
-    overlaysOf(network.overlays, json)]);
+    overlaysOf(network.overlays, json, s)]);
   return complete(createKernel({ core, proof, script, chain, validate, network: network.id, overlays }));
 }
 

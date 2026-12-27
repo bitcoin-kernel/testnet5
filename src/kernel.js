@@ -7,7 +7,7 @@ import { complete, overlaysOf } from './overlays.js';
 
 const readJson = async (url) => JSON.parse(await readFile(new URL(url), 'utf8'));
 const load = (p) => readJson(import.meta.resolve('@bitcoin-desktop/schema/' + p));
-export const loadOverlays = (names) => overlaysOf(names, readJson);
+export const loadOverlays = (names) => overlaysOf(names, readJson, load);
 
 export async function loadKernel(network) {
   const k = complete(createKernel({
