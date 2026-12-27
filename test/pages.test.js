@@ -13,7 +13,7 @@ import { serveApi } from '../src/api.js';
 import { planPayment, signPayment } from '../src/send.js';
 import { hashOf, paymentsIn, replyEvent } from '../src/nostr-tx.js';
 
-const MAGIC = '46495645', COIN = 1e8, TO = 'tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx';
+const RELAYS = NETWORK.relays.length, MAGIC = '46495645', COIN = 1e8, TO = 'tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx';
 const AWAY = '51'.repeat(30); // nobody's; long, as BIP54 allows no transaction of 64 bytes
 const friend = { priv: '09'.repeat(32), script: `5120${pubkeyOf('09'.repeat(32))}` };
 const toScript = (address) => addressToScript(address, { bech32Hrp: 'tb' });
@@ -88,8 +88,8 @@ test('wallet.html', { skip: !CHROME && 'no Chrome or Chromium here' }, async (t)
     let hex;
     await step('a payment through Nostr: sent once, taken by a node, mined', async () => {
       await pay('1.25');
-      assert.equal(page.sent.length, 3); // one copy for each relay
-      assert.match(await note(), /Handed to 3 of 3/);
+      assert.equal(page.sent.length, RELAYS); // one copy for each relay
+      assert.match(await note(), new RegExp(`Handed to ${RELAYS} of ${RELAYS}`));
       assert.match(await run("$('pace').hidden ? '' : $('pace').textContent"), /^Last block: \d+ days ago\. Lately one comes every 10 minutes on average\. This one takes long/); // the test chain is from 2011
       [hex] = paymentsIn(MAGIC, page.sent[0]);
       const old = await run(rows('waiting'));
@@ -127,7 +127,7 @@ test('wallet.html', { skip: !CHROME && 'no Chrome or Chromium here' }, async (t)
       await page.call('Network.enable'); await page.call('Network.setBlockedURLs', { urls: ['*/epochs/*', '*/current/*'] });
       await page.reload(); await until("/^Stopped: /.test($('sendnote').textContent)");
       await run("dispatchEvent(new StorageEvent('storage'))"); await until("$('waiting').children.length === 1");
-      await press('Send again'); await until("/Handed to 3 of 3/.test($('sendnote').textContent)"); assert.equal(page.sent.length, 3);
+      await press('Send again'); await until(`/Handed to ${RELAYS} of ${RELAYS}/.test($('sendnote').textContent)`); assert.equal(page.sent.length, RELAYS);
       await page.call('Network.setBlockedURLs', { urls: [] }); await page.call('Network.disable');
       await page.reload(); await until("$('waiting').children.length === 1 && !$('review').disabled"); await press('Forget');
     });
