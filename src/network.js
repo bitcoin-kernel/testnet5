@@ -1,5 +1,5 @@
 // The network that the node, the pages and the tools here run on. Its consensus settings (magic, port, first block,
-// difficulty) are data in the schema: the entry called `id`, in testnet5.jsonld. This is the rest. Only programs
+// difficulty) are data in the schema: the entry called `id`, in the engine's testnet5 overlay. This is the rest. Only programs
 // and pages read this file; the modules they share are handed what they need.
 export const NETWORK = {
   id: 'btc:testnet5',
