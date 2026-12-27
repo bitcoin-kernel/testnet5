@@ -55,3 +55,20 @@ test('listen: .send posts on the open connection, and is quiet without one', asy
   const l = listen('r', () => {}); l.send({ id: 1 }); await new Promise((r) => setTimeout(r, 10)); l.send({ id: 2 }); l();
   assert.deepEqual(sent, ['REQ', 'EVENT']);
 });
+
+test('listen: odd messages are left alone, and the next good one is heard', async () => {
+  const { WebSocket } = globalThis, none = { toString: 1, valueOf: 1 }, got = []; let ws;
+  globalThis.WebSocket = class { constructor() { ws = this; } send() {} close() {} };
+  const stop = listen('r', (e) => got.push(`${e.id}`));
+  try {
+    for (const a of [null, 5, [], ['EVENT'], ['EVENT', 'pay', null], ['EVENT', 'pay', { id: none }], ['OK', 'x', false, none], ['OK', 'x', false], ['EVENT', 'pay', { id: 'good' }]]) ws.onmessage({ data: JSON.stringify(a) });
+    assert.deepEqual(got, ['good']);
+    ws.onmessage({ data: JSON.stringify(['CLOSED', 'pay', none]) });
+  } finally { stop(); globalThis.WebSocket = WebSocket; }
+});
+
+test('replies: odd fields', () => {
+  const none = { toString: 1, valueOf: 1 }, e = { ...replyEvent('46495645', 'ab', false, 'why', 'us', 1000) };
+  assert.equal(replyIn('46495645', 'us', { ...e, content: none }, 1000).why, '');
+  assert.equal(replyIn('46495645', 'us', { ...e, created_at: none }, 1000), null);
+});
